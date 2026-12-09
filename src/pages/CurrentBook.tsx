@@ -21,6 +21,8 @@ export default function CurrentBook() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [discussionData, setDiscussionData] = useState<StoredBookDiscussion | null>(null);
   const [isAssigning, setIsAssigning] = useState(false);
+  const [isFinishing, setIsFinishing] = useState(false);
+  const finishing = useRef(false);
   const editorDirty = useRef(false);
   const editorScope = useRef('');
   const members = [user, partner].filter(member => !!member);
@@ -153,13 +155,16 @@ export default function CurrentBook() {
     }
   };
 
-  const handleFinishBook = () => {
-    if (window.confirm('이 책을 완독 처리하시겠습니까? 완독된 책의 사유는 라이브러리와 홈 화면에 기록됩니다.')) {
-      updateBook(currentBook.id, {
-        status: 'completed',
-        completedAt: new Date().toISOString()
-      });
-    }
+  const handleFinishBook = async () => {
+    if (finishing.current || !window.confirm('이 책을 완독 처리하시겠습니까? 완독된 책의 사유는 라이브러리와 홈 화면에 기록됩니다.')) return;
+    finishing.current = true;
+    setIsFinishing(true);
+    setSaveError(null);
+    try {
+      await updateBook(currentBook.id, { status: 'completed', completedAt: new Date().toISOString() });
+    } catch (error) {
+      setSaveError('완독 상태를 저장하지 못했습니다. 다시 시도해 주세요.');
+    } finally { finishing.current = false; setIsFinishing(false); }
   };
 
   const startedDate = currentBook.startedAt || currentBook.createdAt;
@@ -192,13 +197,15 @@ export default function CurrentBook() {
           </div>
         </div>
         <button 
+          disabled={isFinishing}
           onClick={handleFinishBook}
           className="px-4 py-2 text-sm text-gray-500 hover:text-gray-900 hover:bg-gray-50 rounded-lg transition-colors shrink-0 border border-gray-200 hover:border-gray-400"
         >
-          이 책 완독하기
+          {isFinishing ? '저장 중...' : '이 책 완독하기'}
         </button>
       </div>
 
+      {saveError && <p role="alert" className="text-sm text-amber-700">{saveError}</p>}
       <LegacyThoughts data={discussionData} members={members} disabled={isAssigning || !user?.uid} onAssign={handleAssignLegacy} />
 
       {/* Results Area */}
@@ -262,7 +269,6 @@ export default function CurrentBook() {
             {status === 'saving' ? '클라우드 저장 중...' : '기록 완료'}
           </button>
         </div>
-        {saveError && <p role="alert" className="text-sm text-amber-700 text-right">{saveError}</p>}
       </div>
     </div>
   );

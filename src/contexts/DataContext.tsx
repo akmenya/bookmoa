@@ -1,14 +1,12 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { Book } from '../types';
+import { saveBookChange } from '../lib/bookMutations';
 import { INITIAL_USER_BOOKS } from '../lib/mockData';
 import { useAuth } from './AuthContext';
 import { db } from '../lib/firebase';
 import {
   collection,
   doc,
-  setDoc,
-  updateDoc,
-  deleteDoc,
   onSnapshot,
   getDocs,
   writeBatch
@@ -85,99 +83,33 @@ export function DataProvider({ children }: { children: ReactNode }) {
     };
 
     if (spaceId) {
-      try {
-        const cleanBook = Object.fromEntries(
-          Object.entries(newBook).filter(([_, v]) => v !== undefined)
-        );
-        await setDoc(doc(db, 'spaces', spaceId, 'books', bookId), cleanBook);
-      } catch (err) {
-        console.error("Error adding book to Firestore:", err);
-        throw err;
-      }
+      await saveBookChange(spaceId, bookId, { kind: 'create', book: newBook });
     } else {
-      setBooks(prev => [newBook, ...prev]);
+      setBooks(prev => [newBook, ...prev.map(book => newBook.status === 'reading' && book.status === 'reading' ? { ...book, status: 'planned' as const } : book)]);
     }
   };
 
   const updateBook = async (id: string, updates: Partial<Book>) => {
-    if (spaceId) {
-      try {
-        const cleanUpdates = Object.fromEntries(
-          Object.entries(updates).filter(([_, v]) => v !== undefined)
-        );
-        await updateDoc(doc(db, 'spaces', spaceId, 'books', id), cleanUpdates);
-      } catch (err) {
-        console.error("Error updating book in Firestore:", err);
-      }
-    } else {
-      setBooks(prev => prev.map(b => b.id === id ? { ...b, ...updates } : b));
-    }
+    if (spaceId) await saveBookChange(spaceId, id, { kind: 'update', updates });
+    else setBooks(prev => prev.map(book => {
+      if (book.id === id) return { ...book, ...updates, ...(updates.status && updates.status !== 'completed' ? { completedAt: undefined } : {}) };
+      return updates.status === 'reading' && book.status === 'reading' ? { ...book, status: 'planned', completedAt: undefined } : book;
+    }));
   };
 
-  const deleteBook = async (id: string) => {
-    const deletedAt = new Date().toISOString();
-    await updateBook(id, { deletedAt });
-  };
+  const deleteBook = async (id: string) => updateBook(id, { deletedAt: new Date().toISOString() });
 
   const restoreBook = async (id: string) => {
-    if (spaceId) {
-      try {
-        const docRef = doc(db, 'spaces', spaceId, 'books', id);
-        await updateDoc(docRef, { deletedAt: null as any });
-      } catch (err) {
-        console.error("Error restoring book in Firestore:", err);
-      }
-    } else {
-      setBooks(prev => prev.map(b => b.id === id ? { ...b, deletedAt: undefined } : b));
-    }
+    if (spaceId) await saveBookChange(spaceId, id, { kind: 'restore' });
+    else setBooks(prev => prev.map(book => book.id === id ? { ...book, deletedAt: undefined, status: book.status === 'reading' ? 'planned' : book.status } : book));
   };
 
   const permanentlyDeleteBook = async (id: string) => {
-    if (spaceId) {
-      try {
-        await deleteDoc(doc(db, 'spaces', spaceId, 'books', id));
-      } catch (err) {
-        console.error("Error deleting book in Firestore:", err);
-      }
-    } else {
-      setBooks(prev => prev.filter(b => b.id !== id));
-    }
+    if (spaceId) await saveBookChange(spaceId, id, { kind: 'remove' });
+    else setBooks(prev => prev.filter(book => book.id !== id));
   };
 
-  const setCurrentBook = async (id: string) => {
-    if (spaceId) {
-      try {
-        const batch = writeBatch(db);
-        // Find existing reading book and change to planned
-        const currentReading = books.find(b => b.status === 'reading');
-        if (currentReading && currentReading.id !== id) {
-          const oldRef = doc(db, 'spaces', spaceId, 'books', currentReading.id);
-          batch.update(oldRef, { status: 'planned' });
-        }
-
-        const newRef = doc(db, 'spaces', spaceId, 'books', id);
-        const targetBook = books.find(b => b.id === id);
-        batch.update(newRef, {
-          status: 'reading',
-          startedAt: targetBook?.startedAt || new Date().toISOString()
-        });
-
-        await batch.commit();
-      } catch (err) {
-        console.error("Error setting current book in Firestore:", err);
-      }
-    } else {
-      setBooks(prev => prev.map(b => {
-        if (b.id === id) {
-          return { ...b, status: 'reading', startedAt: b.startedAt || new Date().toISOString() };
-        }
-        if (b.status === 'reading') {
-          return { ...b, status: 'planned' };
-        }
-        return b;
-      }));
-    }
-  };
+  const setCurrentBook = async (id: string) => updateBook(id, { status: 'reading' });
 
   const resetToDefaultBooks = async () => {
     if (spaceId) {
@@ -194,6 +126,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         await batch.commit();
       } catch (err) {
         console.error("Error resetting books in Firestore:", err);
+        throw err;
       }
     } else {
       setBooks(INITIAL_USER_BOOKS);

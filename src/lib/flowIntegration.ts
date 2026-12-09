@@ -8,6 +8,21 @@ export class FlowConflictError extends Error {
   }
 }
 
+export function flowImportContext(entries: ThoughtFlowHistory[]) {
+  const context = entries.map(entry => ({
+    eventDate: entry.eventDate,
+    summary: entry.summary,
+    thoughts: entry.thoughts || [],
+    sourceExcerpt: entry.sourceExcerpt || '',
+    dateEvidence: entry.dateEvidence || '',
+    sourceNames: entry.sourceNames || [],
+    materials: (entry.materials || []).map(material => ({ ...material, sourceNames: [...(material.sourceNames || [])] })),
+  }));
+  // Never silently truncate originals or fall back to re-summarizing summaries.
+  if (JSON.stringify(context).length > 400_000) throw new Error('이 시기의 기존 원자료가 너무 많아 한 번에 정리하지 못했습니다. 기존 기록은 그대로 보존됩니다.');
+  return context;
+}
+
 // Repeat the entire read → AI integration → transaction, never a stale write.
 export async function retryFlowIntegration<T>(integrate: () => Promise<T>): Promise<T> {
   for (let attempt = 0; ; attempt++) {

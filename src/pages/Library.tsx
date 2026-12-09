@@ -185,13 +185,13 @@ export default function Library() {
       {/* Grid */}
       {filteredBooks.length === 0 ? (
         <div className="py-24 text-center space-y-4">
-          <p className="text-gray-400 text-sm">라이브러리에 등록된 책이 없습니다.</p>
+          <p className="text-gray-400 text-sm">{allBooks.length ? '검색 조건에 맞는 책이 없습니다. 검색어나 필터를 바꿔 보세요.' : '라이브러리에 등록된 책이 없습니다.'}</p>
           <button
             onClick={() => setIsAddModalOpen(true)}
             className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-gray-700 bg-gray-50 border border-gray-200 rounded-md hover:bg-gray-100 transition-colors"
           >
             <Plus className="w-3.5 h-3.5" />
-            첫 번째 책 추가하기
+            {allBooks.length ? '새 책 추가하기' : '첫 번째 책 추가하기'}
           </button>
         </div>
       ) : (

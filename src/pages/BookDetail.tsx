@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { 
   ChevronLeft, 
@@ -43,6 +43,9 @@ export default function BookDetail() {
   // Persistent Firestore thought & discussion data
   const [storedData, setStoredData] = useState<StoredBookDiscussion | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [bookAction, setBookAction] = useState<'delete' | 'current' | 'status' | null>(null);
+  const bookActionRunning = useRef(false);
+  const discussionVersion = useRef(0);
   const [isAssigning, setIsAssigning] = useState(false);
   const members = [user, partner].filter(member => !!member);
 
@@ -85,8 +88,11 @@ export default function BookDetail() {
 
   // Firestore real-time listener for this book's thoughts and reflections
   useEffect(() => {
+    discussionVersion.current++;
     setStoredData(null);
     setIsEditingMyThought(false);
+    setIsSavingMyThought(false);
+    setIsSavingReflection(false);
     setReflectionInput('');
     setSaveError(null);
     if (!spaceId || !book) return;
@@ -101,7 +107,7 @@ export default function BookDetail() {
       }
     });
 
-    return () => unsubscribe();
+    return () => { discussionVersion.current++; unsubscribe(); };
   }, [spaceId, book?.id, user?.uid]);
 
   if (!book || book.deletedAt) {
@@ -113,31 +119,47 @@ export default function BookDetail() {
   const activeUser2Thought = discussionThought(storedData, partner?.uid, members);
   const activeSharedSummary = storedData?.sharedSummary || '';
 
-  const handleDelete = () => {
-    if (window.confirm('이 책을 서재에서 삭제하여 휴지통으로 이동하시겠습니까?')) {
-      deleteBook(book.id);
-      navigate('/library');
+  const runBookAction = async (kind: 'delete' | 'current' | 'status', action: () => Promise<void>, onSuccess?: () => void) => {
+    if (bookActionRunning.current) return;
+    bookActionRunning.current = true;
+    const version = discussionVersion.current;
+    setBookAction(kind);
+    setSaveError(null);
+    try {
+      await action();
+      if (discussionVersion.current === version) onSuccess?.();
+    } catch (error) {
+      if (discussionVersion.current === version) setSaveError('책 정보를 변경하지 못했습니다. 입력 내용은 그대로 남아 있어요. 다시 시도해 주세요.');
+    } finally {
+      bookActionRunning.current = false;
+      setBookAction(null);
     }
   };
 
-  const handleSetCurrent = () => {
+  const handleDelete = async () => {
+    if (window.confirm('이 책을 서재에서 삭제하여 휴지통으로 이동하시겠습니까?')) {
+      await runBookAction('delete', () => deleteBook(book.id), () => navigate('/library'));
+    }
+  };
+
+  const handleSetCurrent = async () => {
     if (window.confirm('이 책을 현재 읽고 있는 책으로 설정하시겠습니까?')) {
-      setCurrentBook(book.id);
+      await runBookAction('current', () => setCurrentBook(book.id));
     }
   };
 
   const openStatusEditor = () => {
+    setSaveError(null);
     setEditStatus(book.status);
     setEditFinishedAt(book.completedAt?.substring(0, 10) || '');
     setIsEditModalOpen(true);
   };
 
-  const handleSaveEdit = () => {
-    updateBook(book.id, {
+  const handleSaveEdit = async () => {
+    await runBookAction('status', () => updateBook(book.id, {
       status: editStatus,
       completedAt: editStatus === 'completed' && editFinishedAt ? new Date(editFinishedAt).toISOString() : undefined,
-    });
-    setIsEditModalOpen(false);
+    }), () => setIsEditModalOpen(false));
   };
 
   const persistDiscussion = async (change: DiscussionChange) => {
@@ -159,20 +181,24 @@ export default function BookDetail() {
 
   const handleSaveMyThought = async () => {
     if (!user?.uid) return;
+    const version = discussionVersion.current;
     setIsSavingMyThought(true);
     setSaveError(null);
     try {
       await persistDiscussion({ kind: 'thought', content: myThoughtInput });
+      if (discussionVersion.current !== version) return;
       setIsEditingMyThought(false);
       setSaveSuccessMessage('내 사유가 성공적으로 저장되었습니다.');
       setTimeout(() => setSaveSuccessMessage(null), 3000);
     } catch (error) {
-      setSaveError('저장하지 못했습니다. 입력한 글을 확인하고 다시 시도해 주세요.');
-    } finally { setIsSavingMyThought(false); }
+      if (discussionVersion.current === version) setSaveError('저장하지 못했습니다. 입력한 글을 확인하고 다시 시도해 주세요.');
+    } finally { if (discussionVersion.current === version) setIsSavingMyThought(false); }
   };
 
   const handleAddReflection = async () => {
     if (!reflectionInput.trim() || !user?.uid) return;
+    const version = discussionVersion.current;
+    const submittedText = reflectionInput;
     setIsSavingReflection(true);
     setSaveError(null);
     const newEntry: TimelineEntry = {
@@ -182,19 +208,20 @@ export default function BookDetail() {
       author: user1Name,
       authorUid: user.uid,
       question: currentQuestion,
-      content: reflectionInput.trim(),
+      content: submittedText.trim(),
       createdAt: new Date().toISOString()
     };
     try {
       await persistDiscussion({ kind: 'reflection', entry: newEntry });
-      setReflectionInput('');
+      if (discussionVersion.current !== version) return;
+      setReflectionInput(current => current === submittedText ? '' : current);
       setSaveSuccessMessage('새로운 사유가 연대표에 성공적으로 추가되었습니다.');
       setIsTimelineOpen(true);
       handleShuffleQuestion();
       setTimeout(() => setSaveSuccessMessage(null), 3500);
     } catch (error) {
-      setSaveError('저장하지 못했습니다. 입력한 글을 확인하고 다시 시도해 주세요.');
-    } finally { setIsSavingReflection(false); }
+      if (discussionVersion.current === version) setSaveError('저장하지 못했습니다. 입력한 글을 확인하고 다시 시도해 주세요.');
+    } finally { if (discussionVersion.current === version) setIsSavingReflection(false); }
   };
 
   // Timeline list (only real records)
@@ -213,6 +240,7 @@ export default function BookDetail() {
             {book.status !== 'reading' && (
               <button 
                 onClick={handleSetCurrent}
+                disabled={!!bookAction}
                 className="inline-flex items-center text-sm text-gray-500 hover:text-gray-900 transition-colors"
               >
                 <PlayCircle className="w-4 h-4 mr-1" />
@@ -221,6 +249,7 @@ export default function BookDetail() {
             )}
             <button 
               onClick={openStatusEditor}
+                disabled={!!bookAction}
               className="inline-flex items-center text-sm text-gray-500 hover:text-gray-900 transition-colors"
             >
               <Edit2 className="w-4 h-4 mr-1" />
@@ -228,6 +257,7 @@ export default function BookDetail() {
             </button>
             <button 
               onClick={handleDelete}
+                disabled={!!bookAction}
               className="inline-flex items-center text-sm text-red-400 hover:text-red-600 transition-colors"
             >
               <Trash2 className="w-4 h-4 mr-1" />
@@ -308,6 +338,7 @@ export default function BookDetail() {
               {isEditingMyThought ? (
                 <div className="space-y-3 pt-1">
                   <textarea
+                    disabled={isSavingMyThought}
                     value={myThoughtInput}
                     onChange={(e) => setMyThoughtInput(e.target.value)}
                     placeholder="이 책을 읽고 나에게 일어난 생각의 변화나 사유를 자유롭게 적어보세요."
@@ -316,6 +347,7 @@ export default function BookDetail() {
                   />
                   <div className="flex justify-end gap-2">
                     <button
+                      disabled={isSavingMyThought}
                       onClick={() => setIsEditingMyThought(false)}
                       className="px-3 py-1.5 text-xs text-gray-500 hover:bg-gray-200/60 rounded-md transition-colors"
                     >
@@ -524,7 +556,7 @@ export default function BookDetail() {
           <div className="bg-white w-full max-w-sm rounded-xl shadow-xl overflow-hidden flex flex-col p-6 space-y-6">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-medium text-gray-900">책 상태 편집</h2>
-              <button onClick={() => setIsEditModalOpen(false)} className="text-gray-400 hover:text-gray-900">
+              <button disabled={!!bookAction} onClick={() => setIsEditModalOpen(false)} className="text-gray-400 hover:text-gray-900">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -533,6 +565,7 @@ export default function BookDetail() {
               <div className="space-y-2">
                 <label className="text-sm font-medium text-gray-700">상태</label>
                 <select 
+                  disabled={!!bookAction}
                   value={editStatus}
                   onChange={e => setEditStatus(e.target.value)}
                   className="w-full px-3 py-2 border border-gray-200 rounded-md focus:outline-none focus:border-gray-900 text-sm"
@@ -548,6 +581,7 @@ export default function BookDetail() {
                   <label className="text-sm font-medium text-gray-700">완독 날짜</label>
                   <input 
                     type="date" 
+                    disabled={!!bookAction}
                     value={editFinishedAt}
                     onChange={e => setEditFinishedAt(e.target.value)}
                     className="w-full px-3 py-2 border border-gray-200 rounded-md focus:outline-none focus:border-gray-900 text-sm"
@@ -556,11 +590,13 @@ export default function BookDetail() {
               )}
             </div>
 
+            {saveError && <p role="alert" className="text-sm text-amber-700">{saveError}</p>}
             <button 
+              disabled={!!bookAction}
               onClick={handleSaveEdit}
               className="w-full px-4 py-2 bg-gray-900 text-white rounded-md hover:bg-gray-800 transition-colors text-sm font-medium"
             >
-              저장
+              {bookAction === 'status' ? '저장 중...' : '저장'}
             </button>
           </div>
         </div>

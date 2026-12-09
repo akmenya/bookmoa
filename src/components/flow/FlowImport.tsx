@@ -4,7 +4,7 @@ import { ImagePlus, LoaderCircle, Upload, X, Check } from 'lucide-react';
 import { auth, db } from '@/lib/firebase';
 import { useAuth } from '@/contexts/AuthContext';
 import { eventStartAt, formatEventDate, validateImportDrafts, periodKey, historyPeriod, historyVersion } from '@/lib/flowTimeline';
-import { FlowConflictError, retryFlowIntegration } from '@/lib/flowIntegration';
+import { FlowConflictError, retryFlowIntegration, flowImportContext } from '@/lib/flowIntegration';
 import type { FlowImportDraft, ThoughtFlowHistory, FlowMaterial } from '@/types';
 
 type ImageAttachment = { id: string; name: string; dataUrl: string };
@@ -144,11 +144,12 @@ export default function FlowImport({ onSaved, assignment }: { history: ThoughtFl
         const related = context.filter(item => historyPeriod(item) === month);
         const duplicate = related.find(item => item.materials?.some(material => material.id === `${batchIdentity.current.id}_${month}`));
         if (duplicate) return duplicate.id;
+        const existingEntries = flowImportContext(related);
         const response = await fetch('/api/flow-import', {
           method: 'POST', signal: AbortSignal.timeout(60_000),
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body: JSON.stringify({ text: [`사용자가 지정한 자료 시기: ${month}. 이 월의 기록만 반환한다.`, hints, text].filter(Boolean).join('\n\n'), images: images.map(image => image.dataUrl), authorNames,
-            existingEntries: related.map(item => ({ eventDate: item.eventDate, summary: item.summary, thoughts: item.thoughts || [] })),
+            existingEntries,
           }),
         });
         const result = await response.json();
