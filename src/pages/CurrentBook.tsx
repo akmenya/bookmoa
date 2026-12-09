@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useData } from '@/contexts/DataContext';
@@ -6,7 +6,11 @@ import { BookCover } from '@/components/common/BookCover';
 import { BookOpen, ArrowRight, Check } from 'lucide-react';
 import { db } from '@/lib/firebase';
 import { auth } from '@/lib/firebase';
-import { doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { discussionThought, updateDiscussion } from '@/lib/discussions';
+import type { DiscussionChange, LegacyThoughtSlot, StoredBookDiscussion } from '@/lib/discussions';
+import { saveDiscussion } from '@/lib/saveDiscussion';
+import { LegacyThoughts } from '@/components/LegacyThoughts';
 
 export default function CurrentBook() {
   const { user, partner, spaceId } = useAuth();
@@ -16,14 +20,11 @@ export default function CurrentBook() {
   const [status, setStatus] = useState<'empty' | 'saving' | 'saved'>('empty');
   const [content, setContent] = useState('');
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [discussionData, setDiscussionData] = useState<{
-    user1Thought: string;
-    user2Thought: string;
-    sharedSummary: string;
-    content: string;
-    updatedAt?: string;
-    updatedBy?: string;
-  } | null>(null);
+  const [discussionData, setDiscussionData] = useState<StoredBookDiscussion | null>(null);
+  const [isAssigning, setIsAssigning] = useState(false);
+  const editorDirty = useRef(false);
+  const editorScope = useRef('');
+  const members = [user, partner].filter(member => !!member);
 
   const currentBook = getActiveBooks().find(b => b.status === 'reading');
   
@@ -32,6 +33,15 @@ export default function CurrentBook() {
 
   // Listen to discussions for current book in Firestore
   useEffect(() => {
+    const scope = JSON.stringify([spaceId, currentBook?.id, user?.uid]);
+    if (editorScope.current !== scope) {
+      editorScope.current = scope;
+      setDiscussionData(null);
+      setContent('');
+      setStatus('empty');
+      setSaveError(null);
+      editorDirty.current = false;
+    }
     if (!spaceId || !currentBook) {
       setDiscussionData(null);
       return;
@@ -40,19 +50,20 @@ export default function CurrentBook() {
     const discRef = doc(db, 'spaces', spaceId, 'discussions', currentBook.id);
     const unsubscribe = onSnapshot(discRef, (snap) => {
       if (snap.exists()) {
-        const data = snap.data() as any;
+        const data = snap.data() as StoredBookDiscussion;
         setDiscussionData(data);
-        if (data.content && !content) {
-          setContent(data.content);
+        if (!editorDirty.current) {
+          setContent(discussionThought(data, user?.uid, [user, partner].filter(member => !!member)));
         }
-        setStatus('saved');
+        setStatus(previous => previous === 'saving' ? previous : 'saved');
       } else {
         setDiscussionData(null);
+        if (!editorDirty.current) setContent('');
       }
     });
 
     return () => unsubscribe();
-  }, [spaceId, currentBook?.id]);
+  }, [spaceId, currentBook?.id, user?.uid, user?.nickname, user?.displayName, partner?.uid, partner?.nickname, partner?.displayName]);
 
   if (!currentBook) {
     return (
@@ -77,8 +88,27 @@ export default function CurrentBook() {
     );
   }
 
+  const persistDiscussion = async (change: DiscussionChange) => {
+    if (!user?.uid) throw new Error('로그인이 필요합니다.');
+    if (spaceId) {
+      return saveDiscussion(spaceId, currentBook.id, user, members, change);
+    }
+    const next = updateDiscussion(discussionData, currentBook.id, user, members, change, new Date().toISOString());
+    setDiscussionData(next);
+    return next;
+  };
+
+  const handleAssignLegacy = async (slot: LegacyThoughtSlot, content: string, ownerUid: string) => {
+    setIsAssigning(true);
+    setSaveError(null);
+    try { await persistDiscussion({ kind: 'assignLegacy', slot, content, ownerUid }); }
+    catch (error) { setSaveError(error instanceof Error ? error.message : '작성자 지정에 실패했습니다.'); }
+    finally { setIsAssigning(false); }
+  };
+
   const handleSave = async () => {
-    if (!content.trim()) return;
+    if (!content.trim() || !user?.uid) return;
+    const submittedContent = content.trim();
     setStatus('saving');
     setSaveError(null);
 
@@ -93,7 +123,7 @@ export default function CurrentBook() {
           Authorization: `Bearer ${idToken}`,
         },
         body: JSON.stringify({
-          content: content.trim(),
+          content: submittedContent,
           title: currentBook.title,
           author: currentBook.author,
         }),
@@ -105,29 +135,14 @@ export default function CurrentBook() {
       console.error('OpenAI summary error:', error);
       setSaveError('AI 요약을 생성하지 못해 기본 요약으로 저장합니다.');
     }
-    const newDisc = {
-      id: currentBook.id,
-      bookId: currentBook.id,
-      content: content.trim(),
-      user1Thought: content.trim(),
-      user2Thought: discussionData?.user2Thought || '파트너의 기록을 기다리는 중입니다.',
-      sharedSummary: summaryText,
-      updatedAt: new Date().toISOString(),
-      updatedBy: me
-    };
-
-    if (spaceId) {
-      try {
-        await setDoc(doc(db, 'spaces', spaceId, 'discussions', currentBook.id), newDisc);
-        setDiscussionData(newDisc);
-        setStatus('saved');
-      } catch (err) {
-        console.error("Error saving discussion to Firestore:", err);
-        setStatus('empty');
-      }
-    } else {
-      setDiscussionData(newDisc);
+    try {
+      await persistDiscussion({ kind: 'thought', content: submittedContent, summary: summaryText });
+      editorDirty.current = false;
       setStatus('saved');
+    } catch (error) {
+      console.error('Error saving discussion:', error);
+      setSaveError('저장하지 못했습니다. 입력한 글을 확인하고 다시 시도해 주세요.');
+      setStatus('empty');
     }
   };
 
@@ -176,6 +191,8 @@ export default function CurrentBook() {
         </button>
       </div>
 
+      <LegacyThoughts data={discussionData} members={members} disabled={isAssigning || !user?.uid} onAssign={handleAssignLegacy} />
+
       {/* Results Area */}
       <div className="space-y-20">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
@@ -183,14 +200,14 @@ export default function CurrentBook() {
           <div className="bg-[#FAFAFA] rounded-2xl p-5 sm:p-8 flex min-w-0 flex-col space-y-4">
             <h3 className="text-sm font-medium text-gray-400">{me}</h3>
             <p className="text-gray-800 leading-relaxed text-[15px]">
-              {discussionData?.user1Thought || '토론 기록을 작성하여 저장하면 이곳에 사유가 정리됩니다.'}
+              {discussionThought(discussionData, user?.uid, members) || '토론 기록을 작성하여 저장하면 이곳에 사유가 정리됩니다.'}
             </p>
           </div>
           {/* User 2 Card */}
           <div className="bg-[#FAFAFA] rounded-2xl p-5 sm:p-8 flex min-w-0 flex-col space-y-4">
             <h3 className="text-sm font-medium text-gray-700">{partnerName}</h3>
             <p className="text-gray-800 leading-relaxed text-[15px]">
-              {discussionData?.user2Thought || '파트너의 사유가 이곳에 함께 기록됩니다.'}
+              {discussionThought(discussionData, partner?.uid, members) || '파트너의 사유가 이곳에 함께 기록됩니다.'}
             </p>
           </div>
         </div>
@@ -221,7 +238,8 @@ export default function CurrentBook() {
         
         <textarea
           value={content}
-          onChange={(e) => setContent(e.target.value)}
+          onChange={(e) => { editorDirty.current = true; setContent(e.target.value); }}
+          disabled={status === 'saving'}
           placeholder="통화나 대화에서 기억나는 말, 다르게 본 지점, 생각이 바뀐 계기를 자유롭게 적어보세요."
           className="w-full h-72 p-4 sm:p-8 bg-[#FAFAFA] rounded-2xl focus:bg-white focus:border-gray-300 border border-transparent outline-none resize-none transition-all text-gray-800 leading-relaxed text-[15px]"
         />
@@ -229,13 +247,13 @@ export default function CurrentBook() {
         <div className="flex justify-end pt-2">
           <button 
             onClick={handleSave} 
-            disabled={status === 'saving' || content.trim() === ''}
+            disabled={status === 'saving' || content.trim() === '' || !user?.uid}
             className="px-6 py-2.5 text-sm font-medium text-white bg-gray-900 hover:bg-gray-800 disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed rounded-lg transition-colors w-full sm:w-auto"
           >
             {status === 'saving' ? '클라우드 저장 중...' : '기록 완료'}
           </button>
         </div>
-        {saveError && <p className="text-sm text-amber-700 text-right">{saveError}</p>}
+        {saveError && <p role="alert" className="text-sm text-amber-700 text-right">{saveError}</p>}
       </div>
     </div>
   );

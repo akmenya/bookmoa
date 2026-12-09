@@ -21,29 +21,11 @@ import { useData } from '@/contexts/DataContext';
 import { BookCover } from '@/components/common/BookCover';
 import { getRandomBookQuestion } from '@/lib/questions';
 import { db } from '@/lib/firebase';
-import { doc, onSnapshot, setDoc } from 'firebase/firestore';
-
-export interface TimelineEntry {
-  id: string;
-  date: string;
-  title: string;
-  author: string;
-  content: string;
-  question?: string;
-  user1Thought?: string;
-  user2Thought?: string;
-  createdAt?: string;
-}
-
-export interface StoredBookDiscussion {
-  id: string;
-  bookId: string;
-  user1Thought?: string;
-  user2Thought?: string;
-  sharedSummary?: string;
-  reflections?: TimelineEntry[];
-  updatedAt?: string;
-}
+import { doc, onSnapshot } from 'firebase/firestore';
+import { discussionThought, updateDiscussion } from '@/lib/discussions';
+import type { DiscussionChange, LegacyThoughtSlot, StoredBookDiscussion, TimelineEntry } from '@/lib/discussions';
+import { saveDiscussion } from '@/lib/saveDiscussion';
+import { LegacyThoughts } from '@/components/LegacyThoughts';
 
 export default function BookDetail() {
   const { id } = useParams();
@@ -60,6 +42,9 @@ export default function BookDetail() {
 
   // Persistent Firestore thought & discussion data
   const [storedData, setStoredData] = useState<StoredBookDiscussion | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [isAssigning, setIsAssigning] = useState(false);
+  const members = [user, partner].filter(member => !!member);
 
   // Editing direct user thought card (for current logged in user)
   const [isEditingMyThought, setIsEditingMyThought] = useState(false);
@@ -100,6 +85,10 @@ export default function BookDetail() {
 
   // Firestore real-time listener for this book's thoughts and reflections
   useEffect(() => {
+    setStoredData(null);
+    setIsEditingMyThought(false);
+    setReflectionInput('');
+    setSaveError(null);
     if (!spaceId || !book) return;
 
     const discDocRef = doc(db, 'spaces', spaceId, 'discussions', book.id);
@@ -113,15 +102,15 @@ export default function BookDetail() {
     });
 
     return () => unsubscribe();
-  }, [spaceId, book?.id]);
+  }, [spaceId, book?.id, user?.uid]);
 
   if (!book || book.deletedAt) {
     return <div className="p-8 text-center text-gray-500">책을 찾을 수 없습니다.</div>;
   }
 
   // Active Thoughts: Purely from saved data (no fake mock text)
-  const activeUser1Thought = storedData?.user1Thought || '';
-  const activeUser2Thought = storedData?.user2Thought || '';
+  const activeUser1Thought = discussionThought(storedData, user?.uid, members);
+  const activeUser2Thought = discussionThought(storedData, partner?.uid, members);
   const activeSharedSummary = storedData?.sharedSummary || '';
 
   const handleDelete = () => {
@@ -145,96 +134,61 @@ export default function BookDetail() {
     setIsEditModalOpen(false);
   };
 
-  // Save / Update User's thought on the card
-  const handleSaveMyThought = async () => {
-    if (!book) return;
-    setIsSavingMyThought(true);
-
-    const updatedDoc: StoredBookDiscussion = {
-      id: book.id,
-      bookId: book.id,
-      user1Thought: myThoughtInput.trim(),
-      user2Thought: activeUser2Thought,
-      sharedSummary: activeSharedSummary,
-      reflections: storedData?.reflections || [],
-      updatedAt: new Date().toISOString()
-    };
-
+  const persistDiscussion = async (change: DiscussionChange) => {
+    if (!user?.uid) throw new Error('로그인이 필요합니다.');
     if (spaceId) {
-      try {
-        await setDoc(doc(db, 'spaces', spaceId, 'discussions', book.id), updatedDoc);
-        setIsEditingMyThought(false);
-        setSaveSuccessMessage('내 사유가 성공적으로 저장되었습니다.');
-        setTimeout(() => setSaveSuccessMessage(null), 3000);
-      } catch (err) {
-        console.error("Error saving user thought:", err);
-      } finally {
-        setIsSavingMyThought(false);
-      }
+      await saveDiscussion(spaceId, book.id, user, members, change);
     } else {
-      setStoredData(updatedDoc);
-      setIsEditingMyThought(false);
-      setIsSavingMyThought(false);
-      setSaveSuccessMessage('내 사유가 성공적으로 저장되었습니다.');
-      setTimeout(() => setSaveSuccessMessage(null), 3000);
+      setStoredData(updateDiscussion(storedData, book.id, user, members, change, new Date().toISOString()));
     }
   };
 
-  // Add new reflection entry to timeline and Firestore
-  const handleAddReflection = async () => {
-    if (!reflectionInput.trim() || !book) return;
+  const handleAssignLegacy = async (slot: LegacyThoughtSlot, content: string, ownerUid: string) => {
+    setIsAssigning(true);
+    setSaveError(null);
+    try { await persistDiscussion({ kind: 'assignLegacy', slot, content, ownerUid }); }
+    catch (error) { setSaveError(error instanceof Error ? error.message : '작성자 지정에 실패했습니다.'); }
+    finally { setIsAssigning(false); }
+  };
 
+  const handleSaveMyThought = async () => {
+    if (!user?.uid) return;
+    setIsSavingMyThought(true);
+    setSaveError(null);
+    try {
+      await persistDiscussion({ kind: 'thought', content: myThoughtInput });
+      setIsEditingMyThought(false);
+      setSaveSuccessMessage('내 사유가 성공적으로 저장되었습니다.');
+      setTimeout(() => setSaveSuccessMessage(null), 3000);
+    } catch (error) {
+      setSaveError('저장하지 못했습니다. 입력한 글을 확인하고 다시 시도해 주세요.');
+    } finally { setIsSavingMyThought(false); }
+  };
+
+  const handleAddReflection = async () => {
+    if (!reflectionInput.trim() || !user?.uid) return;
     setIsSavingReflection(true);
+    setSaveError(null);
     const newEntry: TimelineEntry = {
-      id: 'ref_' + Date.now().toString(),
+      id: 'ref_' + crypto.randomUUID(),
       date: new Date().toLocaleDateString('ko-KR'),
       title: '새로운 사유 기록',
       author: user1Name,
+      authorUid: user.uid,
       question: currentQuestion,
       content: reflectionInput.trim(),
-      user1Thought: reflectionInput.trim(),
       createdAt: new Date().toISOString()
     };
-
-    const existingReflections = storedData?.reflections || [];
-    const updatedReflections = [...existingReflections, newEntry];
-
-    // If user1Thought on the top card was empty, also fill it with this first deep thought
-    const newUser1Thought = activeUser1Thought ? activeUser1Thought : reflectionInput.trim();
-
-    const updatedDoc: StoredBookDiscussion = {
-      id: book.id,
-      bookId: book.id,
-      user1Thought: newUser1Thought,
-      user2Thought: activeUser2Thought,
-      sharedSummary: activeSharedSummary,
-      reflections: updatedReflections,
-      updatedAt: new Date().toISOString()
-    };
-
-    if (spaceId) {
-      try {
-        await setDoc(doc(db, 'spaces', spaceId, 'discussions', book.id), updatedDoc);
-        setReflectionInput('');
-        setSaveSuccessMessage('새로운 사유가 연대표에 성공적으로 추가되었습니다.');
-        setIsTimelineOpen(true);
-        // Shuffle to a new question for the next thought
-        handleShuffleQuestion();
-        setTimeout(() => setSaveSuccessMessage(null), 3500);
-      } catch (err) {
-        console.error("Error saving reflection:", err);
-      } finally {
-        setIsSavingReflection(false);
-      }
-    } else {
-      setStoredData(updatedDoc);
+    try {
+      await persistDiscussion({ kind: 'reflection', entry: newEntry });
       setReflectionInput('');
       setSaveSuccessMessage('새로운 사유가 연대표에 성공적으로 추가되었습니다.');
       setIsTimelineOpen(true);
-      setIsSavingReflection(false);
       handleShuffleQuestion();
       setTimeout(() => setSaveSuccessMessage(null), 3500);
-    }
+    } catch (error) {
+      setSaveError('저장하지 못했습니다. 입력한 글을 확인하고 다시 시도해 주세요.');
+    } finally { setIsSavingReflection(false); }
   };
 
   // Timeline list (only real records)
@@ -312,6 +266,9 @@ export default function BookDetail() {
         </div>
       </div>
 
+      <LegacyThoughts data={storedData} members={members} disabled={isAssigning || !user?.uid} onAssign={handleAssignLegacy} />
+      {saveError && <p role="alert" className="text-sm text-amber-700">{saveError}</p>}
+
       {/* 2. 이 책에 대한 생각 (2인 비교: 사용자 | 파트너) */}
       <div className="space-y-6">
         <div className="flex items-center gap-2">
@@ -360,7 +317,7 @@ export default function BookDetail() {
                     </button>
                     <button
                       onClick={handleSaveMyThought}
-                      disabled={isSavingMyThought}
+                      disabled={isSavingMyThought || !user?.uid}
                       className="px-3.5 py-1.5 text-xs font-medium text-white bg-gray-900 hover:bg-gray-800 rounded-md transition-colors"
                     >
                       {isSavingMyThought ? '저장 중...' : '저장'}
@@ -470,7 +427,7 @@ export default function BookDetail() {
             </span>
             <button
               onClick={handleAddReflection}
-              disabled={isSavingReflection || !reflectionInput.trim()}
+              disabled={isSavingReflection || !reflectionInput.trim() || !user?.uid}
               className="inline-flex items-center gap-1.5 px-4 py-2 bg-gray-900 text-white hover:bg-gray-800 disabled:bg-gray-200 disabled:text-gray-400 text-xs font-medium rounded-lg transition-all shadow-sm"
             >
               <Send className="w-3.5 h-3.5" />
@@ -512,6 +469,7 @@ export default function BookDetail() {
               <div className="space-y-8 pl-4 sm:pl-6 border-l-2 border-gray-100/90 ml-2 animate-in fade-in duration-300">
                 {timelineEntries.map((item, index) => {
                   const isRecent = index === timelineEntries.length - 1;
+                  const author = members.find(member => member.uid === item.authorUid);
                   return (
                     <div key={item.id || `tl_${index}`} className="relative pl-6 space-y-3 group">
                       {/* Dot */}
@@ -523,7 +481,7 @@ export default function BookDetail() {
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <span className="text-xs font-semibold text-gray-900">{item.title}</span>
-                          <span className="text-xs text-gray-400">· {item.author}</span>
+                          <span className="text-xs text-gray-400">· {author?.nickname || author?.displayName || item.author}</span>
                         </div>
                         <span className="text-xs text-gray-400 tabular-nums font-mono">{item.date}</span>
                       </div>

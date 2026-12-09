@@ -121,7 +121,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           const userDocRef = doc(db, 'users', firebaseUser.uid);
           unsubUserDoc = onSnapshot(userDocRef, (snap) => {
             if (snap.exists()) {
-              setUser(snap.data() as AppUser);
+              setUser({ ...snap.data(), uid: firebaseUser.uid } as AppUser);
             }
           });
         } else {
@@ -168,7 +168,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           const partnerRef = doc(db, 'users', partnerUid);
           unsubPartnerDoc = onSnapshot(partnerRef, (pSnap) => {
             if (pSnap.exists()) {
-              setPartner(pSnap.data() as AppUser);
+              setPartner({ ...pSnap.data(), uid: partnerUid } as AppUser);
             } else {
               setPartner(null);
             }
