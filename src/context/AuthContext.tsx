@@ -1,7 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { auth, db, googleProvider } from '../lib/firebase';
 import { signInWithPopup, signOut, onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
-import { doc, getDoc, setDoc, updateDoc, onSnapshot, runTransaction } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, onSnapshot, runTransaction, writeBatch } from 'firebase/firestore';
+import { INITIAL_USER_BOOKS } from '../lib/mockData';
 
 const INVITE_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -110,35 +111,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let unsubUserDoc: (() => void) | null = null;
+    let generation = 0;
 
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser: FirebaseUser | null) => {
+      const session = ++generation;
+      unsubUserDoc?.();
+      unsubUserDoc = null;
+      setUser(null);
+      setPartner(null);
+      setLoading(true);
       try {
         if (firebaseUser) {
           const appUserData = await syncUserDoc(firebaseUser);
+          if (session !== generation) return;
           setUser(appUserData);
 
           // Real-time listener for current user's profile updates (nickname, spaceId)
           const userDocRef = doc(db, 'users', firebaseUser.uid);
           unsubUserDoc = onSnapshot(userDocRef, (snap) => {
-            if (snap.exists()) {
+            if (session === generation && snap.exists()) {
               setUser({ ...snap.data(), uid: firebaseUser.uid } as AppUser);
             }
           });
-        } else {
-          if (unsubUserDoc) unsubUserDoc();
-          setUser(null);
-          setPartner(null);
         }
       } catch (error) {
+        if (session !== generation) return;
         console.error('Firebase Auth state error:', error);
         setUser(null);
         setPartner(null);
       } finally {
-        setLoading(false);
+        if (session === generation) setLoading(false);
       }
     });
 
     return () => {
+      generation++;
       unsubscribe();
       if (unsubUserDoc) unsubUserDoc();
     };
@@ -146,48 +153,51 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Real-time partner sync when user is connected to a space
   useEffect(() => {
-    if (!user?.uid || !user?.spaceId) {
-      setPartner(null);
-      return;
-    }
+    setPartner(null);
+    if (!user?.uid || !user?.spaceId) return;
 
     const currentSpaceId = user.spaceId.trim().toUpperCase();
 
     // The space membership list is the single source of truth for partner access.
     const spaceRef = doc(db, 'spaces', currentSpaceId);
     let unsubPartnerDoc: (() => void) | null = null;
+    let active = true;
+    let partnerGeneration = 0;
 
     const unsubSpace = onSnapshot(spaceRef, (spaceSnap) => {
+      if (!active) return;
+      const partnerSession = ++partnerGeneration;
+      unsubPartnerDoc?.();
+      unsubPartnerDoc = null;
+      setPartner(null);
       if (spaceSnap.exists()) {
         const spaceData = spaceSnap.data();
         const usersList: string[] = spaceData.users || [];
         const partnerUid = usersList.find((uid) => uid !== user.uid);
 
         if (partnerUid) {
-          if (unsubPartnerDoc) unsubPartnerDoc();
           const partnerRef = doc(db, 'users', partnerUid);
           unsubPartnerDoc = onSnapshot(partnerRef, (pSnap) => {
+            if (!active || partnerSession !== partnerGeneration) return;
             if (pSnap.exists()) {
               setPartner({ ...pSnap.data(), uid: partnerUid } as AppUser);
             } else {
               setPartner(null);
             }
           });
-        } else {
-          if (unsubPartnerDoc) {
-            unsubPartnerDoc();
-            unsubPartnerDoc = null;
-          }
-          setPartner(null);
         }
-      } else {
-        setPartner(null);
       }
     }, (err) => {
+      if (!active) return;
+      partnerGeneration++;
+      unsubPartnerDoc?.();
+      unsubPartnerDoc = null;
+      setPartner(null);
       console.warn("Space snapshot error:", err);
     });
 
     return () => {
+      active = false;
       unsubSpace();
       if (unsubPartnerDoc) unsubPartnerDoc();
     };
@@ -195,11 +205,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = async () => {
     try {
-      const result = await signInWithPopup(auth, googleProvider);
-      if (result.user) {
-        const appUserData = await syncUserDoc(result.user);
-        setUser(appUserData);
-      }
+      // The auth observer owns profile synchronization and session cancellation.
+      await signInWithPopup(auth, googleProvider);
     } catch (error: any) {
       console.error('Google Sign In error:', error);
       throw error;
@@ -209,8 +216,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = async () => {
     try {
       await signOut(auth);
-      setUser(null);
-      setPartner(null);
     } catch (error) {
       console.error('Logout error:', error);
       throw error;
@@ -219,10 +224,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const setNickname = async (nickname: string) => {
     if (user && auth.currentUser) {
+      const accountUid = auth.currentUser.uid;
       try {
-        const userRef = doc(db, 'users', auth.currentUser.uid);
+        const userRef = doc(db, 'users', accountUid);
         await updateDoc(userRef, { nickname });
-        setUser(prev => prev ? { ...prev, nickname } : null);
+        setUser(prev => prev?.uid === accountUid ? { ...prev, nickname } : prev);
       } catch (error) {
         console.error('Error saving nickname:', error);
         throw error;
@@ -232,10 +238,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const joinSpace = async (code: string) => {
     if (user && auth.currentUser) {
+      const accountUid = auth.currentUser.uid;
       try {
         const cleanCode = code.trim().toUpperCase();
         const spaceRef = doc(db, 'spaces', cleanCode);
-        const userRef = doc(db, 'users', auth.currentUser.uid);
+        const userRef = doc(db, 'users', accountUid);
 
         await runTransaction(db, async (transaction) => {
           const spaceSnap = await transaction.get(spaceRef);
@@ -244,19 +251,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           }
 
           const members = (spaceSnap.data().users || []) as string[];
-          const isAlreadyMember = members.includes(auth.currentUser!.uid);
+          const isAlreadyMember = members.includes(accountUid);
 
           if (!isAlreadyMember && members.length >= 2) {
             throw new Error('SPACE_FULL');
           }
 
           if (!isAlreadyMember) {
-            transaction.update(spaceRef, { users: [...members, auth.currentUser!.uid] });
+            transaction.update(spaceRef, { users: [...members, accountUid] });
           }
           transaction.update(userRef, { spaceId: cleanCode });
         });
 
-        setUser(prev => prev ? { ...prev, spaceId: cleanCode } : null);
+        setUser(prev => prev?.uid === accountUid ? { ...prev, spaceId: cleanCode } : prev);
       } catch (error) {
         console.error('Error joining space:', error);
         throw error;
@@ -266,8 +273,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const createSpace = async (): Promise<string> => {
     if (user && auth.currentUser) {
+      const accountUid = auth.currentUser.uid;
       try {
-        const userRef = doc(db, 'users', auth.currentUser.uid);
+        const userRef = doc(db, 'users', accountUid);
         for (let attempt = 0; attempt < 5; attempt += 1) {
           const newSpaceId = generateInviteCode();
           const spaceRef = doc(db, 'spaces', newSpaceId);
@@ -281,13 +289,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
               transaction.set(spaceRef, {
                 id: newSpaceId,
-                users: [auth.currentUser!.uid],
+                users: [accountUid],
                 createdAt: new Date().toISOString()
               });
               transaction.update(userRef, { spaceId: newSpaceId });
             });
 
-            setUser(prev => prev ? { ...prev, spaceId: newSpaceId } : null);
+            // Seed only a newly created space. Empty existing libraries stay empty.
+            try {
+              const batch = writeBatch(db);
+              for (const book of INITIAL_USER_BOOKS) {
+                const cleanBook = Object.fromEntries(Object.entries({ ...book, spaceId: newSpaceId }).filter(([, value]) => value !== undefined));
+                batch.set(doc(db, 'spaces', newSpaceId, 'books', book.id), cleanBook);
+              }
+              await batch.commit();
+            } catch (error) {
+              console.warn('Could not add starter books to the new space:', error);
+            }
+
+            setUser(prev => prev?.uid === accountUid ? { ...prev, spaceId: newSpaceId } : prev);
             return newSpaceId;
           } catch (error) {
             if (error instanceof Error && error.message === 'SPACE_CODE_COLLISION') {

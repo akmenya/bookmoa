@@ -33,56 +33,34 @@ const DataContext = createContext<DataContextType | undefined>(undefined);
 
 export function DataProvider({ children }: { children: ReactNode }) {
   const { spaceId, isAuthenticated } = useAuth();
-  const [books, setBooks] = useState<Book[]>(INITIAL_USER_BOOKS);
+  const [books, setBooks] = useState<Book[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     if (!isAuthenticated || !spaceId) {
-      setBooks(INITIAL_USER_BOOKS);
+      setBooks([]);
       setIsLoading(false);
       return;
     }
 
+    setBooks([]);
     setIsLoading(true);
     const booksColRef = collection(db, 'spaces', spaceId, 'books');
 
     // Subscribe to real-time updates from Firestore
     const unsubscribe = onSnapshot(
       booksColRef,
-      async (snapshot) => {
-        if (snapshot.empty) {
-          // Initialize space with default curated library on first entry
-          try {
-            const batch = writeBatch(db);
-            INITIAL_USER_BOOKS.forEach((b) => {
-              const bookDocRef = doc(db, 'spaces', spaceId, 'books', b.id);
-              const cleanBook = Object.fromEntries(
-                Object.entries({ ...b, spaceId }).filter(([_, v]) => v !== undefined)
-              );
-              batch.set(bookDocRef, cleanBook);
-            });
-            await batch.commit();
-          } catch (seedErr) {
-            console.error("Error seeding initial books:", seedErr);
-            setBooks(INITIAL_USER_BOOKS);
-          }
-        } else {
-          const loadedBooks: Book[] = [];
-          snapshot.forEach((docSnap) => {
-            loadedBooks.push(docSnap.data() as Book);
-          });
-
-          // Sort: reading first, then recently created
-          loadedBooks.sort((a, b) => {
-            if (a.status === 'reading' && b.status !== 'reading') return -1;
-            if (b.status === 'reading' && a.status !== 'reading') return 1;
-            const dateA = new Date(a.createdAt || 0).getTime();
-            const dateB = new Date(b.createdAt || 0).getTime();
-            return dateB - dateA;
-          });
-
-          setBooks(loadedBooks);
-        }
+      (snapshot) => {
+        const loadedBooks: Book[] = [];
+        snapshot.forEach((docSnap) => {
+          loadedBooks.push({ ...docSnap.data(), id: docSnap.id } as Book);
+        });
+        loadedBooks.sort((a, b) => {
+          if (a.status === 'reading' && b.status !== 'reading') return -1;
+          if (b.status === 'reading' && a.status !== 'reading') return 1;
+          return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+        });
+        setBooks(loadedBooks);
         setIsLoading(false);
       },
       (error) => {
@@ -95,7 +73,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, [spaceId, isAuthenticated]);
 
   const addBook = async (bookData: Partial<Book>) => {
-    const bookId = 'book_' + Date.now().toString();
+    const bookId = 'book_' + crypto.randomUUID();
     const newBook: Book = {
       id: bookId,
       spaceId: spaceId || 'default_space',
@@ -114,6 +92,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         await setDoc(doc(db, 'spaces', spaceId, 'books', bookId), cleanBook);
       } catch (err) {
         console.error("Error adding book to Firestore:", err);
+        throw err;
       }
     } else {
       setBooks(prev => [newBook, ...prev]);

@@ -1,10 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import type { FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useData } from '@/contexts/DataContext';
 import { Search, Plus, X, Loader2, BookPlus, PenLine } from 'lucide-react';
 import { searchBooks, POPULAR_BOOKS_DB } from '@/lib/googleBooks';
 import { BookCover } from '@/components/common/BookCover';
+import type { Book } from '@/types';
 
 export default function Library() {
   const { getActiveBooks, addBook } = useData();
@@ -20,6 +21,9 @@ export default function Library() {
   const [addSearchQuery, setAddSearchQuery] = useState('');
   const [addSearchResults, setAddSearchResults] = useState<any[]>(POPULAR_BOOKS_DB.slice(0, 10));
   const [isSearching, setIsSearching] = useState(false);
+  const [isAdding, setIsAdding] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
+  const adding = useRef(false);
 
   // Manual entry state
   const [manualTitle, setManualTitle] = useState('');
@@ -63,8 +67,24 @@ export default function Library() {
     setIsSearching(false);
   };
 
-  const handleSelectBookToAdd = (bookInfo: any) => {
-    addBook({
+  const saveNewBook = async (bookData: Partial<Book>) => {
+    if (adding.current) return;
+    adding.current = true;
+    setIsAdding(true);
+    setAddError(null);
+    try {
+      await addBook(bookData);
+      closeModal();
+    } catch (error) {
+      setAddError('책을 저장하지 못했습니다. 입력한 정보는 그대로 남아 있어요. 다시 시도해 주세요.');
+    } finally {
+      adding.current = false;
+      setIsAdding(false);
+    }
+  };
+
+  const handleSelectBookToAdd = async (bookInfo: any) => {
+    await saveNewBook({
       title: bookInfo.title,
       author: bookInfo.author,
       isbn: bookInfo.isbn,
@@ -78,17 +98,16 @@ export default function Library() {
       language: bookInfo.language,
       status: 'planned'
     });
-    closeModal();
   };
 
-  const handleManualSubmit = (e: FormEvent) => {
+  const handleManualSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!manualTitle.trim()) return;
 
     const cleanIsbn = manualIsbn.replace(/[^0-9X]/gi, '').trim();
     const coverImage = manualCoverUrl.trim() || (cleanIsbn ? `https://contents.kyobobook.co.kr/sih/fit-in/458x0/pdt/${cleanIsbn}.jpg` : undefined);
 
-    addBook({
+    await saveNewBook({
       title: manualTitle.trim(),
       author: manualAuthor.trim() || '저자 미상',
       isbn: cleanIsbn || undefined,
@@ -96,12 +115,11 @@ export default function Library() {
       status: 'planned',
       coverImage: coverImage
     });
-
-    closeModal();
   };
 
   const closeModal = () => {
     setIsAddModalOpen(false);
+    setAddError(null);
     setAddSearchQuery('');
     setManualTitle('');
     setManualAuthor('');
@@ -203,6 +221,7 @@ export default function Library() {
       {isAddModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 p-4 backdrop-blur-sm">
           <div className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+            <fieldset disabled={isAdding} className="contents">
             {/* Modal Header */}
             <div className="flex items-start justify-between gap-3 p-4 sm:p-5 border-b border-gray-100">
               <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center">
@@ -230,6 +249,8 @@ export default function Library() {
               </button>
             </div>
             
+            {addError && <p role="alert" className="px-5 py-3 text-sm text-amber-700">{addError}</p>}
+            {isAdding && <p role="status" className="px-5 py-3 text-sm text-gray-500">책을 저장하고 있습니다.</p>}
             {addMode === 'search' ? (
               <>
                 <form onSubmit={handleAddSearch} className="p-4 border-b border-gray-100 flex flex-col gap-2 bg-gray-50/50 sm:flex-row">
@@ -406,6 +427,7 @@ export default function Library() {
                 </div>
               </form>
             )}
+            </fieldset>
           </div>
         </div>
       )}

@@ -126,6 +126,12 @@ export default function BookDetail() {
     }
   };
 
+  const openStatusEditor = () => {
+    setEditStatus(book.status);
+    setEditFinishedAt(book.completedAt?.substring(0, 10) || '');
+    setIsEditModalOpen(true);
+  };
+
   const handleSaveEdit = () => {
     updateBook(book.id, {
       status: editStatus,
@@ -214,7 +220,7 @@ export default function BookDetail() {
               </button>
             )}
             <button 
-              onClick={() => setIsEditModalOpen(true)}
+              onClick={openStatusEditor}
               className="inline-flex items-center text-sm text-gray-500 hover:text-gray-900 transition-colors"
             >
               <Edit2 className="w-4 h-4 mr-1" />

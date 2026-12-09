@@ -16,8 +16,7 @@ export default function CurrentBook() {
   const { user, partner, spaceId } = useAuth();
   const { getActiveBooks, updateBook } = useData();
   
-  // 'empty' | 'saving' | 'saved'
-  const [status, setStatus] = useState<'empty' | 'saving' | 'saved'>('empty');
+  const [status, setStatus] = useState<'empty' | 'dirty' | 'saving' | 'saved'>('empty');
   const [content, setContent] = useState('');
   const [saveError, setSaveError] = useState<string | null>(null);
   const [discussionData, setDiscussionData] = useState<StoredBookDiscussion | null>(null);
@@ -55,10 +54,13 @@ export default function CurrentBook() {
         if (!editorDirty.current) {
           setContent(discussionThought(data, user?.uid, [user, partner].filter(member => !!member)));
         }
-        setStatus(previous => previous === 'saving' ? previous : 'saved');
+        setStatus(previous => editorDirty.current || previous === 'saving' ? previous : 'saved');
       } else {
         setDiscussionData(null);
-        if (!editorDirty.current) setContent('');
+        if (!editorDirty.current) {
+          setContent('');
+          setStatus(previous => previous === 'saving' ? previous : 'empty');
+        }
       }
     });
 
@@ -109,6 +111,7 @@ export default function CurrentBook() {
   const handleSave = async () => {
     if (!content.trim() || !user?.uid) return;
     const submittedContent = content.trim();
+    const saveScope = editorScope.current;
     setStatus('saving');
     setSaveError(null);
 
@@ -132,17 +135,21 @@ export default function CurrentBook() {
       if (!response.ok) throw new Error(data.error || '요약 생성에 실패했습니다.');
       summaryText = data.summary;
     } catch (error) {
+      if (editorScope.current !== saveScope) return;
       console.error('OpenAI summary error:', error);
       setSaveError('AI 요약을 생성하지 못해 기본 요약으로 저장합니다.');
     }
+    if (editorScope.current !== saveScope) return;
     try {
       await persistDiscussion({ kind: 'thought', content: submittedContent, summary: summaryText });
+      if (editorScope.current !== saveScope) return;
       editorDirty.current = false;
       setStatus('saved');
     } catch (error) {
+      if (editorScope.current !== saveScope) return;
       console.error('Error saving discussion:', error);
       setSaveError('저장하지 못했습니다. 입력한 글을 확인하고 다시 시도해 주세요.');
-      setStatus('empty');
+      setStatus('dirty');
     }
   };
 
@@ -156,6 +163,7 @@ export default function CurrentBook() {
   };
 
   const startedDate = currentBook.startedAt || currentBook.createdAt;
+  const ownSavedAt = user?.uid ? discussionData?.thoughtsByUid?.[user.uid]?.updatedAt : undefined;
 
   return (
     <div className="max-w-4xl mx-auto py-8 px-4 md:px-8 space-y-12 pb-24">
@@ -228,17 +236,18 @@ export default function CurrentBook() {
           {status === 'saving' && (
             <span className="text-xs text-gray-400">클라우드에 안전하게 저장 중...</span>
           )}
-          {status === 'saved' && discussionData?.updatedAt && (
+          {status === 'dirty' && <span role="status" className="text-xs text-amber-700">저장하지 않은 변경 사항이 있습니다.</span>}
+          {status === 'saved' && ownSavedAt && (
             <span className="text-xs text-emerald-600 flex items-center gap-1">
               <Check className="w-3 h-3" />
-              <span>저장 완료 ({new Date(discussionData.updatedAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })})</span>
+              <span>저장 완료 ({new Date(ownSavedAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })})</span>
             </span>
           )}
         </div>
         
         <textarea
           value={content}
-          onChange={(e) => { editorDirty.current = true; setContent(e.target.value); }}
+          onChange={(e) => { editorDirty.current = true; setContent(e.target.value); setStatus('dirty'); setSaveError(null); }}
           disabled={status === 'saving'}
           placeholder="통화나 대화에서 기억나는 말, 다르게 본 지점, 생각이 바뀐 계기를 자유롭게 적어보세요."
           className="w-full h-72 p-4 sm:p-8 bg-[#FAFAFA] rounded-2xl focus:bg-white focus:border-gray-300 border border-transparent outline-none resize-none transition-all text-gray-800 leading-relaxed text-[15px]"
