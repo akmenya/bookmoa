@@ -165,7 +165,7 @@ export default function Login() {
     <div className="min-h-screen bg-white flex flex-col items-center justify-center px-4">
       <div className="max-w-md w-full space-y-8">
         <div className="flex flex-col items-center text-center">
-          <h1><BrandLogo className="w-48" /></h1>
+          <h1><BrandLogo className="text-xl" /></h1>
         </div>
 
         {step === 'nickname' && (
