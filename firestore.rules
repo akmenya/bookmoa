@@ -56,6 +56,48 @@ service cloud.firestore {
         allow read, write: if isSpaceMember(spaceId);
       }
 
+      // Guestbook text and photo are committed together. Keep image data out
+      // of calendar subscriptions and restrict changes to the acting reader.
+      match /guestbook/{entryId} {
+        function validEntry(d) {
+          return d.keys().hasOnly(['authorId', 'createdAt', 'text', 'bookId', 'replyTo', 'hasPhoto', 'hearts', 'hidden'])
+            && d.authorId == request.auth.uid && d.createdAt == request.time
+            && d.text is string && d.text.size() <= 2000
+            && (d.text.size() > 0 || d.hasPhoto == true)
+            && d.hasPhoto is bool && d.hidden == false && d.hearts == {}
+            && (d.bookId == null || (d.bookId is string && d.bookId.size() <= 256))
+            && (d.replyTo == null || (d.replyTo is string && d.replyTo.size() <= 256
+              && get(/databases/$(database)/documents/spaces/$(spaceId)/guestbook/$(d.replyTo)).data.hidden == false))
+            && (!d.hasPhoto || existsAfter(/databases/$(database)/documents/spaces/$(spaceId)/guestbookPhotos/$(entryId)));
+        }
+        function ownHeart(d) {
+          return d.diff(resource.data).affectedKeys().hasOnly(['hearts'])
+            && d.hearts is map
+            && d.hearts.diff(resource.data.hearts).affectedKeys().hasOnly([request.auth.uid])
+            && (!(request.auth.uid in d.hearts) || d.hearts[request.auth.uid] == true);
+        }
+        allow read: if isSpaceMember(spaceId);
+        allow create: if isSpaceMember(spaceId) && validEntry(request.resource.data);
+        allow update: if isSpaceMember(spaceId) && resource.data.hidden == false
+          && (ownHeart(request.resource.data) || (resource.data.authorId == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hidden'])
+            && request.resource.data.hidden == true));
+      }
+
+      match /guestbookPhotos/{entryId} {
+        function parentAfter() {
+          return getAfter(/databases/$(database)/documents/spaces/$(spaceId)/guestbook/$(entryId)).data;
+        }
+        allow get: if isSpaceMember(spaceId)
+          && get(/databases/$(database)/documents/spaces/$(spaceId)/guestbook/$(entryId)).data.hidden == false;
+        allow create: if isSpaceMember(spaceId)
+          && parentAfter().authorId == request.auth.uid && parentAfter().hasPhoto == true
+          && parentAfter().createdAt == request.time
+          && request.resource.data.keys().hasOnly(['photo'])
+          && request.resource.data.photo is string && request.resource.data.photo.size() <= 850000
+          && request.resource.data.photo.matches('data:image/jpeg;base64,[A-Za-z0-9+/]+=*');
+      }
+
       // Discussions subcollection
       match /discussions/{discussionId} {
         allow read, write: if isSpaceMember(spaceId);

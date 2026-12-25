@@ -1,59 +1,120 @@
 import { useState, useRef, useEffect } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { cn } from '@/lib/utils';
-import { Home, Book, Library, Activity, Quote, Trash2, ChevronDown, LogOut, UserPlus, Copy, Check, X, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { Home, BookOpen, Library, CalendarDays, MessageCircle, Route, Menu, Quote, Trash2, LogOut, UserPlus, Copy, Check, X } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { LibraryAlerts } from './LibraryAlerts';
 import { BrandLogo } from '@/components/common/BrandLogo';
+
+function ProfileAvatar({ photoURL, nickname }: { photoURL?: string; nickname?: string }) {
+  const [failedURL, setFailedURL] = useState<string | null>(null);
+  if (photoURL && photoURL !== failedURL) {
+    return (
+      <img
+        src={photoURL}
+        alt=""
+        referrerPolicy="no-referrer"
+        onError={() => setFailedURL(photoURL)}
+        className="size-8 rounded-full bg-neutral-100 object-cover"
+      />
+    );
+  }
+  return (
+    <span className="flex size-8 items-center justify-center rounded-full bg-neutral-900 text-xs text-white">
+      {nickname?.charAt(0) || 'U'}
+    </span>
+  );
+}
 
 export default function AppLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, partner, logout } = useAuth();
-  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [panel, setPanel] = useState<'profile' | 'alerts' | null>(null);
+  const isDropdownOpen = panel === 'profile';
+  const alertsOpen = panel === 'alerts';
+  const alertsButtonRef = useRef<HTMLButtonElement>(null);
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
+  const [logoutError, setLogoutError] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => localStorage.getItem('bookmoa-sidebar-collapsed') === 'true');
-  const [isMobileMoreOpen, setIsMobileMoreOpen] = useState(false);
+  const [isMobile, setIsMobile] = useState(() => window.matchMedia('(width < 48rem)').matches);
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const navigationRef = useRef<HTMLElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  const menuExpanded = isMobile ? isDrawerOpen : !isSidebarCollapsed;
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const profileButtonRef = useRef<HTMLButtonElement>(null);
 
   const inviteCode = user?.spaceId || 'SAYU-INIT';
 
   useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setIsDropdownOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    if (location.pathname === '/calendar' || location.pathname === '/guestbook') mainRef.current?.scrollTo({top: 0});
+    setPanel(null);
+    setIsDrawerOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    const media = window.matchMedia('(width < 48rem)');
+    const resize = () => {
+      setIsMobile(media.matches);
+      setIsDrawerOpen(false);
+    };
+    media.addEventListener('change', resize);
+    return () => media.removeEventListener('change', resize);
   }, []);
 
   useEffect(() => {
-    setIsMobileMoreOpen(false);
-  }, [location.pathname]);
+    if (!isDrawerOpen) return;
+    const nav = navigationRef.current;
+    nav?.querySelector<HTMLElement>('a[aria-current="page"], a')?.focus();
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setIsDrawerOpen(false);
+      menuButtonRef.current?.focus();
+    };
+    document.addEventListener('keydown', escape);
+    return () => document.removeEventListener('keydown', escape);
+  }, [isDrawerOpen]);
+
+  useEffect(() => {
+    if (!panel && !isInviteModalOpen) return;
+    const dismissOutside = (event: Event) => {
+      if (!dropdownRef.current?.contains(event.target as Node)) setPanel(null);
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setPanel(null);
+      setIsInviteModalOpen(false);
+      (panel === 'alerts' ? alertsButtonRef : profileButtonRef).current?.focus();
+    };
+    document.addEventListener('pointerdown', dismissOutside);
+    document.addEventListener('focusin', dismissOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('pointerdown', dismissOutside);
+      document.removeEventListener('focusin', dismissOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [panel, isInviteModalOpen]);
 
   useEffect(() => {
     localStorage.setItem('bookmoa-sidebar-collapsed', String(isSidebarCollapsed));
   }, [isSidebarCollapsed]);
 
-  useEffect(() => {
-    if (!isMobileMoreOpen) return;
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setIsMobileMoreOpen(false);
-    };
-    document.body.style.overflow = 'hidden';
-    document.addEventListener('keydown', handleEscape);
-    return () => {
-      document.body.style.overflow = '';
-      document.removeEventListener('keydown', handleEscape);
-    };
-  }, [isMobileMoreOpen]);
+  const closeInvite = () => {
+    setIsInviteModalOpen(false);
+    profileButtonRef.current?.focus();
+  };
 
   const navItems = [
     { name: '홈', path: '/', icon: Home },
-    { name: '현재 책', path: '/current', icon: Book },
+    { name: '현재 책', path: '/current', icon: BookOpen },
     { name: '라이브러리', path: '/library', icon: Library },
-    { name: '생각의 흐름', path: '/flow', icon: Activity },
+    { name: '달력', path: '/calendar', icon: CalendarDays },
+    { name: '방명록', path: '/guestbook', icon: MessageCircle },
+    { name: '생각의 흐름', path: '/flow', icon: Route },
   ];
 
   const isNavActive = (path: string) => {
@@ -62,8 +123,12 @@ export default function AppLayout() {
   };
 
   const handleLogout = async () => {
-    await logout();
-    navigate('/login');
+    try {
+      await logout();
+      navigate('/login');
+    } catch {
+      setLogoutError(true);
+    }
   };
 
   const handleCopyCode = () => {
@@ -75,188 +140,156 @@ export default function AppLayout() {
   };
 
   return (
-    <div className="flex h-screen h-dvh w-full min-w-0 bg-white text-gray-900 font-sans overflow-hidden">
-      {/* Desktop sidebar */}
-      <aside className={cn('relative hidden shrink-0 flex-col justify-between border-r border-gray-100 bg-white transition-[width] duration-200 md:flex', isSidebarCollapsed ? 'w-[72px]' : 'w-64')}>
-        <div>
-          <div className={cn('flex h-20 items-center', isSidebarCollapsed ? 'justify-center px-1' : 'px-6')}>
-            <Link to="/" aria-label="BOOKMOA 홈">
-              <BrandLogo className={isSidebarCollapsed ? 'w-14' : 'w-36'} />
-            </Link>
-          </div>
-          <nav className="flex flex-col gap-1 px-3 mt-2">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = isNavActive(item.path);
-              return (
-                <Link
-                  key={item.path}
-                  to={item.path}
-                  title={isSidebarCollapsed ? item.name : undefined}
-                  aria-label={item.name}
-                  className={cn(
-                    'flex items-center rounded-lg py-2.5 text-sm transition-colors',
-                    isSidebarCollapsed ? 'justify-center px-0' : 'px-3.5',
-                    isActive
-                      ? 'font-medium text-gray-900 bg-gray-50'
-                      : 'text-gray-500 hover:text-gray-900 hover:bg-gray-50/50'
-                  )}
-                >
-                  {isSidebarCollapsed ? <Icon className="h-4 w-4 shrink-0" /> : item.name}
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
-        
-        <button
-          type="button"
-          onClick={() => setIsSidebarCollapsed((value) => !value)}
-          aria-label={isSidebarCollapsed ? '사이드바 펼치기' : '사이드바 접기'}
-          title={isSidebarCollapsed ? '사이드바 펼치기' : '사이드바 접기'}
-          className="absolute -right-3 top-24 z-10 flex h-7 w-7 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-400 shadow-sm transition-colors hover:text-gray-900"
-        >
-          {isSidebarCollapsed ? <PanelLeftOpen className="h-3.5 w-3.5" /> : <PanelLeftClose className="h-3.5 w-3.5" />}
-        </button>
-
-        {/* Sidebar footer */}
-        <div className="p-3 space-y-1 border-t border-gray-100/80">
+    <div className="flex h-screen h-dvh w-full min-w-0 flex-col overflow-hidden bg-white font-sans text-gray-900">
+      <header className="relative z-30 flex h-14 shrink-0 items-center justify-between bg-white px-2 md:pl-3.5 md:pr-6">
+        <div className="flex items-center gap-2 md:gap-3">
           <button
-            onClick={() => setIsInviteModalOpen(true)}
-            title={isSidebarCollapsed ? '파트너 초대' : undefined}
-            aria-label="파트너 초대"
-            className={cn('group flex w-full items-center rounded-lg py-2 text-xs text-gray-700 transition-colors hover:bg-gray-50', isSidebarCollapsed ? 'justify-center px-0' : 'justify-between px-3 text-left')}
+            ref={menuButtonRef}
+            type="button"
+            aria-label={menuExpanded ? '주 메뉴 접기' : '주 메뉴 펼치기'}
+            aria-expanded={menuExpanded}
+            aria-controls="reading-navigation"
+            onClick={() => {
+              setPanel(null);
+              if (isMobile) setIsDrawerOpen(open => !open);
+              else setIsSidebarCollapsed(collapsed => !collapsed);
+            }}
+            className="flex size-11 items-center justify-center rounded-full text-black transition-colors hover:bg-neutral-100 focus-visible:bg-neutral-100 active:bg-neutral-200"
           >
-            <div className="flex items-center gap-2.5">
-              <UserPlus className="w-4 h-4 text-gray-400 group-hover:text-gray-900 transition-colors" />
-              {!isSidebarCollapsed && <span className="font-medium text-gray-700 group-hover:text-gray-900">파트너 초대</span>}
-            </div>
-            {!isSidebarCollapsed && <span className="text-[10px] font-mono text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded">
-              {inviteCode.length > 10 ? inviteCode.substring(0, 7) + '..' : inviteCode}
-            </span>}
+            {isDrawerOpen ? <X size={25} /> : <Menu size={26} strokeWidth={1.9} />}
           </button>
-          
-          <Link to="/quotes" aria-label="명문장 관리" title={isSidebarCollapsed ? '명문장 관리' : undefined} className={cn('flex items-center rounded-lg py-2 text-xs font-medium transition-colors', isSidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-3', isNavActive('/quotes') ? 'bg-gray-50 text-gray-900' : 'text-gray-500 hover:bg-gray-50')}>
-            <Quote className="h-4 w-4 shrink-0 text-gray-400" />{!isSidebarCollapsed && <span>명문장 관리</span>}
+          <Link to="/" aria-label="BOOKMOA 홈" onClick={() => setIsDrawerOpen(false)} className="flex h-11 items-center">
+            <BrandLogo header />
           </Link>
-          <Link
-            to="/trash"
+        </div>
+        <div className="relative flex items-center gap-1 md:gap-3" ref={dropdownRef}>
+          <LibraryAlerts
+            keyId={JSON.stringify([user?.uid, user?.spaceId])}
+            open={alertsOpen}
+            buttonRef={alertsButtonRef}
+            onToggle={() => {
+              setIsDrawerOpen(false);
+              setPanel(alertsOpen ? null : 'alerts');
+            }}
+            onClose={() => setPanel(null)}
+          />
+          <button
+            ref={profileButtonRef}
+            type="button"
+            aria-label={isDropdownOpen ? '계정 메뉴 닫기' : '계정 메뉴 열기'}
+            aria-expanded={isDropdownOpen}
+            aria-controls={isDropdownOpen ? 'account-actions' : undefined}
+            onClick={() => {
+              setIsDrawerOpen(false);
+              setLogoutError(false);
+              setPanel(isDropdownOpen ? null : 'profile');
+            }}
             className={cn(
-              'flex items-center py-2 rounded-lg text-xs font-medium transition-colors',
-              isSidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-3',
-              location.pathname === '/trash'
-                ? 'text-gray-900 bg-gray-50'
-                : 'text-gray-500 hover:text-gray-900 hover:bg-gray-50/50'
+              'flex size-11 items-center justify-center rounded-full text-neutral-900 transition-colors hover:bg-neutral-100',
+              isDropdownOpen && 'bg-neutral-50'
             )}
           >
-            <Trash2 className="w-4 h-4 text-gray-400" />
-            {!isSidebarCollapsed && <span>휴지통</span>}
-          </Link>
-
-          {/* User Profile in Sidebar Bottom */}
-          <div className="pt-2 border-t border-gray-100/60 relative" ref={dropdownRef}>
-            <div 
-              onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-              title={isSidebarCollapsed ? (user?.nickname || '사용자') : undefined}
-              className={cn('flex items-center rounded-lg p-2 hover:bg-gray-50 cursor-pointer transition-colors', isSidebarCollapsed ? 'justify-center' : 'justify-between')}
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                {user?.photoURL ? (
-                  <img
-                    src={user.photoURL}
-                    alt="Profile"
-                    className="w-6 h-6 rounded-full bg-gray-100 object-cover shrink-0"
-                  />
-                ) : (
-                  <div className="w-6 h-6 rounded-full bg-purple-600 text-white flex items-center justify-center text-xs font-medium shrink-0">
-                    {user?.nickname ? user.nickname.charAt(0) : 'U'}
-                  </div>
-                )}
-                {!isSidebarCollapsed && <span className="text-xs font-medium text-gray-800 truncate">{user?.nickname || '사용자 1'}</span>}
-              </div>
-              {!isSidebarCollapsed && <ChevronDown className="w-3.5 h-3.5 text-gray-400 shrink-0" />}
-            </div>
-
-            {isDropdownOpen && (
-              <div className={cn('absolute bottom-full mb-2 bg-white rounded-xl shadow-lg border border-gray-100 py-1 overflow-hidden z-30', isSidebarCollapsed ? 'left-0 w-44' : 'left-0 w-full')}>
-                <button
-                  onClick={() => {
-                    setIsDropdownOpen(false);
-                    setIsInviteModalOpen(true);
-                  }}
-                  className="w-full flex items-center gap-2 px-3.5 py-2 text-xs text-gray-700 hover:bg-gray-50 transition-colors text-left"
-                >
-                  <UserPlus className="w-3.5 h-3.5 text-gray-400" />
-                  <span>초대 코드 확인</span>
-                </button>
-                <div className="border-t border-gray-100 my-1" />
-                <button
-                  onClick={handleLogout}
-                  className="w-full flex items-center gap-2 px-3.5 py-2 text-xs text-red-600 hover:bg-red-50/50 transition-colors text-left"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>로그아웃</span>
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      </aside>
-
-      {/* Main content */}
-      <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-white">
-        <header className="flex h-16 shrink-0 items-center justify-between border-b border-gray-100 px-4 md:hidden">
-          <Link to="/" aria-label="BOOKMOA 홈">
-            <BrandLogo className="w-28" />
-          </Link>
-          <button type="button" onClick={() => setIsMobileMoreOpen(true)} aria-label="계정 메뉴 열기" className="flex h-10 w-10 items-center justify-center rounded-full transition-colors active:bg-gray-50">
-            {user?.photoURL ? (
-              <img src={user.photoURL} alt="" className="h-8 w-8 rounded-full bg-gray-100 object-cover" />
-            ) : (
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-purple-600 text-xs font-medium text-white">{user?.nickname ? user.nickname.charAt(0) : 'U'}</span>
-            )}
+            <ProfileAvatar photoURL={user?.photoURL} nickname={user?.nickname} />
           </button>
-        </header>
-        <div className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto pb-[calc(64px+env(safe-area-inset-bottom))] md:pb-0">
+          {isDropdownOpen && (
+            <nav
+              id="account-actions"
+              aria-label="계정 메뉴"
+              className="absolute right-0 top-full mt-2 max-h-[calc(100dvh-9rem)] w-60 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl border border-neutral-200/80 bg-white p-1.5 text-sm text-neutral-800 shadow-[0_8px_32px_rgba(0,0,0,0.09)]"
+            >
+              <div className="mx-3 mb-1 border-b border-neutral-100 py-3">
+                <p className="truncate font-bold">{user?.nickname || '사용자'}</p>
+                {user?.email && <p className="mt-1 truncate text-xs text-neutral-500">{user.email}</p>}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPanel(null);
+                  setIsInviteModalOpen(true);
+                }}
+                className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left hover:bg-neutral-50"
+              >
+                <UserPlus className="size-4 text-neutral-500" />
+                <span>파트너 초대</span>
+              </button>
+              <Link
+                to="/quotes"
+                onClick={() => setPanel(null)}
+                className={cn('flex items-center gap-3 rounded-xl px-3 py-3 hover:bg-neutral-50', isNavActive('/quotes') && 'bg-neutral-100')}
+              >
+                <Quote className="size-4 text-neutral-500" />
+                명문장 관리
+              </Link>
+              <Link
+                to="/trash"
+                onClick={() => setPanel(null)}
+                className={cn('flex items-center gap-3 rounded-xl px-3 py-3 hover:bg-neutral-50', isNavActive('/trash') && 'bg-neutral-100')}
+              >
+                <Trash2 className="size-4 text-neutral-500" />
+                휴지통
+              </Link>
+              <div className="mx-2 my-1 border-t border-neutral-100" />
+              <button type="button" onClick={handleLogout} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-neutral-500 hover:bg-neutral-50 hover:text-neutral-900">
+                <LogOut className="size-4" />
+                로그아웃
+              </button>
+              {logoutError && <p className="px-3 pb-2 text-xs text-red-700" role="alert">로그아웃하지 못했어요. 다시 시도해 주세요.</p>}
+            </nav>
+          )}
+        </div>
+      </header>
+
+      <div className="relative flex min-h-0 flex-1">
+        {isDrawerOpen && (
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="주 메뉴 닫기"
+            className="absolute inset-0 z-10 bg-black/15"
+            onClick={() => {
+              setIsDrawerOpen(false);
+              menuButtonRef.current?.focus();
+            }}
+          />
+        )}
+        <nav
+          ref={navigationRef}
+          id="reading-navigation"
+          aria-label="주 메뉴"
+          className={cn(
+            'flex shrink-0 flex-col gap-1 overflow-x-hidden overflow-y-auto bg-white py-3 pl-2 pr-3 md:pl-3.5 text-neutral-950 motion-safe:transition-[width] motion-safe:duration-200',
+            isMobile
+              ? 'absolute inset-y-0 left-0 z-20 w-[min(264px,85vw)]'
+              : menuExpanded ? 'w-[232px]' : 'w-[70px]',
+            isMobile && !isDrawerOpen && 'hidden'
+          )}
+        >
+          {navItems.map(({ name, path, icon: Icon }) => {
+            const active = isNavActive(path);
+            return (
+              <Link
+                key={path}
+                to={path}
+                aria-label={name}
+                aria-current={active ? 'page' : undefined}
+                title={menuExpanded ? undefined : name}
+                onClick={() => setIsDrawerOpen(false)}
+                className={cn(
+                  'flex h-12 shrink-0 items-center gap-5 whitespace-nowrap px-2.5 text-[13px] transition-colors hover:bg-neutral-100',
+                  menuExpanded ? 'rounded-xl' : 'h-11 rounded-full',
+                  active && 'bg-neutral-100 font-bold'
+                )}
+              >
+                <Icon aria-hidden="true" size={24} strokeWidth={active ? 2.15 : 1.9} className="shrink-0" />
+                {menuExpanded && <span>{name}</span>}
+              </Link>
+            );
+          })}
+        </nav>
+        <main ref={mainRef} inert={isDrawerOpen || undefined} className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto pb-[env(safe-area-inset-bottom)]">
           <Outlet />
-        </div>
-      </main>
-
-      {/* Mobile bottom tabs */}
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid h-[calc(64px+env(safe-area-inset-bottom))] grid-cols-4 border-t border-gray-100 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden" aria-label="주 메뉴">
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const isActive = isNavActive(item.path);
-          return (
-            <Link key={item.path} to={item.path} aria-label={item.name} className={cn('flex items-center justify-center transition-colors', isActive ? 'text-gray-900' : 'text-gray-400')}>
-              <Icon className={cn('h-5 w-5', isActive && 'stroke-[2.4]')} />
-            </Link>
-          );
-        })}
-      </nav>
-
-      {isMobileMoreOpen && (
-        <div className="fixed inset-0 z-50 md:hidden">
-          <button type="button" aria-label="계정 메뉴 닫기" className="absolute inset-0 bg-black/20 backdrop-blur-[1px]" onClick={() => setIsMobileMoreOpen(false)} />
-          <div className="absolute inset-x-0 bottom-0 rounded-t-3xl bg-white px-5 pb-[calc(24px+env(safe-area-inset-bottom))] pt-3 shadow-2xl">
-            <div className="mx-auto mb-5 h-1 w-10 rounded-full bg-gray-200" />
-            <div className="mb-5 flex items-center gap-3 px-2">
-              {user?.photoURL ? (
-                <img src={user.photoURL} alt="" className="h-11 w-11 rounded-full bg-gray-100 object-cover" />
-              ) : (
-                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-purple-600 text-sm font-medium text-white">{user?.nickname ? user.nickname.charAt(0) : 'U'}</span>
-              )}
-              <div className="min-w-0"><p className="truncate text-sm font-medium text-gray-900">{user?.nickname || '사용자 1'}</p><p className="mt-0.5 truncate text-xs text-gray-400">{user?.email || 'BOOKMOA'}</p></div>
-            </div>
-            <div className="space-y-1">
-              <button type="button" onClick={() => { setIsMobileMoreOpen(false); setIsInviteModalOpen(true); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-3.5 text-left text-sm text-gray-700 hover:bg-gray-50"><UserPlus className="h-4 w-4 text-gray-400" /><span className="flex-1">파트너 초대</span><span className="max-w-28 truncate font-mono text-[10px] text-gray-400">{inviteCode}</span></button>
-              <Link to="/quotes" className="flex items-center gap-3 rounded-xl px-3 py-3.5 text-sm text-gray-700 hover:bg-gray-50"><Quote className="h-4 w-4 text-gray-400" /><span>명문장 관리</span></Link>
-              <Link to="/trash" className="flex items-center gap-3 rounded-xl px-3 py-3.5 text-sm text-gray-700 hover:bg-gray-50"><Trash2 className="h-4 w-4 text-gray-400" /><span>휴지통</span></Link>
-              <button type="button" onClick={handleLogout} className="flex w-full items-center gap-3 rounded-xl px-3 py-3.5 text-left text-sm text-red-600 hover:bg-red-50/50"><LogOut className="h-4 w-4" /><span>로그아웃</span></button>
-            </div>
-          </div>
-        </div>
-      )}
+        </main>
+      </div>
 
       {/* Partner Invite Modal */}
       {isInviteModalOpen && (
@@ -264,8 +297,11 @@ export default function AppLayout() {
           <div className="bg-white w-full max-w-md rounded-2xl shadow-xl overflow-hidden p-5 sm:p-6 space-y-6">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-medium text-gray-900">파트너 초대</h2>
-              <button 
-                onClick={() => setIsInviteModalOpen(false)} 
+              <button
+                type="button"
+                aria-label="초대 창 닫기"
+                autoFocus
+                onClick={closeInvite}
                 className="text-gray-400 hover:text-gray-900 rounded-md p-1 hover:bg-gray-50 transition-colors"
               >
                 <X className="w-5 h-5" />
@@ -341,7 +377,7 @@ export default function AppLayout() {
             </div>
 
             <button
-              onClick={() => setIsInviteModalOpen(false)}
+              onClick={closeInvite}
               className="w-full py-2.5 bg-gray-900 text-white rounded-lg text-sm font-medium hover:bg-gray-800 transition-colors"
             >
               확인

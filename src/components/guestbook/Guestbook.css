@@ -1,0 +1,201 @@
+.guest-page, .guest-drawer {
+  color: #161719;
+  background: white;
+  font: 15px/1.6 -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  letter-spacing: -.015em;
+}
+.guest-page {
+  width: min(100%, 740px);
+  margin: auto;
+  padding: clamp(25px, 5svh, 68px) 24px 100px;
+}
+.guest-page h1, .guest-drawer h2 {
+  font-size: 30px;
+  font-weight: 750;
+  line-height: 1.3;
+  letter-spacing: -.045em;
+}
+.guest-page h1 { margin-bottom: 25px }
+:is(.guest-page,.guest-drawer) button, .guest-retry { cursor: pointer }
+:is(.guest-page,.guest-drawer) button:disabled { opacity: .38; cursor: default }
+.guest-compose {
+  border: 1px solid #dadce0;
+  border-radius: 17px;
+  padding: 16px 16px 12px;
+  margin-bottom: 14px;
+  transition: border-color .15s;
+}
+.guest-compose:focus-within { border-color: #898e99 }
+.guest-compose fieldset { min-width: 0 }
+.guest-compose textarea {
+  padding: 2px 3px;
+  width: 100%;
+  max-height: 200px;
+  display: block;
+  font-size: 16px;
+  resize: none;
+  outline: none;
+  overflow-wrap: anywhere;
+  margin-bottom: 14px;
+}
+.guest-compose textarea::placeholder { color: #85878b }
+.guest-tools, .guest-post header, .guest-post footer, .guest-post footer button,
+.guest-actions, .guest-parent, .guest-emojis, .guest-drawer header > div, .guest-all {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.guest-tools { margin-left: -5px; gap: 3px }
+.guest-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+}
+.guest-icon svg { width: 20px; height: 20px; stroke-width: 1.7 }
+.guest-icon:hover, .guest-icon[aria-expanded=true], .guest-emojis button:hover { background: #f2f3f5 }
+.guest-submit {
+  background: #222d45;
+  color: white;
+  margin-left: auto;
+  padding: 7px 19px;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 99px;
+}
+.guest-submit:enabled:hover { background: #0f1829 }
+.guest-tools small { color: #787c85; margin-left: 6px }
+.guest-emojis { gap: 0; flex-wrap: wrap; margin-bottom: 12px }
+.guest-emojis button { font-size: 21px; padding: 3px 6px; border-radius: 10px }
+.guest-selector {
+  position: relative;
+  margin: 4px 14px 16px;
+  border-radius: 10px;
+  background: #f6f7f8;
+  color: #485061;
+}
+.guest-selector select {
+  display: block;
+  width: 100%;
+  padding: 10px 38px 10px 16px;
+  font-size: 14px;
+  appearance: none;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  border-radius: inherit;
+  outline: none;
+}
+.guest-selector select:focus-visible { box-shadow: 0 0 0 1px #a1a6b0 }
+.guest-selector svg { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); pointer-events: none }
+.guest-thumbnail { position: relative; width: fit-content; margin-bottom: 12px }
+.guest-thumbnail img { max-width: 96px; max-height: 66px; object-fit: contain; border-radius: 5px }
+.guest-thumbnail button { position: absolute; right: 4px; top: 4px; background: #000a; color: white; width: 24px; height: 24px }
+.guest-thumbnail button:hover { background: #111 }
+.guest-thumbnail svg { width: 16px; height: 16px }
+.guest-loading, .guest-all { color: #787b84; font-size: 14px; text-align: center; margin: 38px auto }
+.guest-retry, .guest-date:is(a):hover, .guest-all:hover { text-decoration: underline }
+.guest-all { justify-content: center; gap: 4px }
+.guest-post {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 14px;
+  padding-block: 24px 20px;
+}
+.guest-thread { border-bottom: 1px solid #ececef }
+.guest-thread > .guest-response, .guest-thread > .guest-compose { margin-left: 53px }
+.guest-thread > .guest-response { grid-template-columns: 30px minmax(0,1fr); gap: 10px; padding-block: 9px 16px }
+.guest-response .guest-avatar { width: 30px; height: 30px; font-size: 13px }
+.guest-response .guest-copy p { font-size: 15px; margin-top: 3px }
+.guest-cancel { margin-left: auto; font-size: 13px; color: #686b73; padding: 6px }
+.guest-cancel + .guest-submit { margin-left: 2px; padding-inline: 14px }
+.guest-thread .guest-tools { flex-wrap: wrap }
+.guest-thread .guest-date { font-size: 12px }
+.guest-thread .guest-book { margin: 0 }
+.guest-thread .guest-tools small { margin-left: auto }
+.guest-avatar {
+  display: grid;
+  place-items: center;
+  width: 39px;
+  height: 39px;
+  object-fit: cover;
+  border-radius: 50%;
+  background: #eef0f5;
+  font-weight: 600;
+  color: #27324b;
+}
+.guest-post header { min-height: 25px; gap: 11px }
+.guest-post header strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.guest-post header button { margin: -5px -4px -5px auto; color: #6e7076 }
+.guest-date { font-size: 12px; color: #777b83; white-space: nowrap; font-variant-numeric: tabular-nums }
+.guest-copy p { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 6px; font-size: 16px; line-height: 1.65 }
+.guest-attachments { display: flex; align-items: center; gap: 12px; margin-top: 10px }
+.guest-photo { display: block; flex: none; cursor: zoom-in }
+.guest-photo img { width: auto; max-width: 100px; max-height: 66px; border-radius: 4px }
+.guest-zoom { margin: auto; border-radius: 10px; background: transparent; cursor: zoom-out }
+.guest-zoom::backdrop { background: #111a }
+.guest-zoom img { max-height: 85dvh; max-width: 90vw; object-fit: contain }
+.guest-zoom .guest-icon { position: absolute; top: 8px; right: 8px; background: #0009; color: white }
+.guest-post footer { margin: 10px 0 -6px; gap: 17px; color: #646872; font-size: 13px }
+.guest-post footer button { min-height: 32px; gap: 5px }
+.guest-post footer button:hover { color: black }
+.guest-post footer [aria-pressed=true] { color: #df6d62 }
+.guest-actions, .guest-parent { margin-block: 8px; color: #666a72; font-size: 13px }
+.guest-actions { flex-wrap: wrap }
+.guest-actions button { font-weight: 600 }
+.guest-parent span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.guest-book {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  background: #f4f5f7;
+  border-radius: 8px;
+  padding: 5px 10px;
+  margin: 9px 0 4px;
+  color: #323d55;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.guest-book svg { flex: none }
+.guest-compose .guest-book { margin: 0 0 12px }
+.guest-page [role=alert] { color: #9a3128; font-size: 13px; margin-block: 10px }
+.guest-drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(100%, 465px);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: 0 30px 60px;
+  box-shadow: -5px 0 25px #161b270e;
+  border-left: 1px solid #ededee;
+  overscroll-behavior: contain;
+}
+.guest-drawer::backdrop { background: #09142b0a }
+.guest-drawer > header { position: sticky; top: 0; background: white; z-index: 1; padding: 28px 0 12px; border-bottom: 1px solid #e8e8eb }
+.guest-drawer > header > div { justify-content: space-between }
+.guest-drawer > header > div + div { margin-top: 16px; justify-content: center; gap: 16px }
+.guest-drawer h2 { font-size: 25px }
+.guest-drawer .guest-post { gap: 11px; padding-block: 22px }
+.guest-drawer .guest-copy p { font-size: 15px }
+@media (prefers-reduced-motion: no-preference) {
+  .guest-drawer[open] { animation: guest-slide .19s ease-out }
+  @keyframes guest-slide { from { transform: translateX(100%) } to { transform: translateX(0) } }
+}
+@media (max-width: 600px) {
+  .guest-page, .guest-drawer { padding-inline: 18px }
+  .guest-page h1 { font-size: 26px; margin-bottom: 18px }
+  .guest-post { gap: 10px }
+  .guest-thread > .guest-response, .guest-thread > .guest-compose { margin-left: 34px }
+  .guest-thread .guest-tools { gap: 0 }
+  .guest-thread .guest-icon { width: 29px }
+  .guest-thread .guest-submit { padding-inline: 10px; font-size: 13px }
+  .guest-selector { margin-inline: 8px }
+  .guest-post header { gap: 6px }
+  .guest-thread .guest-date { font-size: 11px }
+  .guest-avatar { width: 33px; height: 33px }
+  .guest-compose { padding: 13px 12px 10px }
+  .guest-drawer > header { padding-top: max(env(safe-area-inset-top), 18px) }
+}

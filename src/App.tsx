@@ -12,6 +12,8 @@ import AppLayout from './components/layout/AppLayout';
 import Home from './pages/Home';
 import CurrentBook from './pages/CurrentBook';
 import Library from './pages/Library';
+import Calendar from './pages/Calendar';
+import Guestbook from './pages/Guestbook';
 import Flow from './pages/Flow';
 import BookDetail from './pages/BookDetail';
 import Trash from './pages/Trash';
@@ -56,6 +58,8 @@ export default function App() {
               <Route path="current" element={<CurrentBook />} />
               <Route path="library" element={<Library />} />
               <Route path="library/:id" element={<BookDetail />} />
+              <Route path="calendar" element={<Calendar />} />
+              <Route path="guestbook" element={<Guestbook />} />
               <Route path="flow" element={<Flow />} />
               <Route path="quotes" element={<QuoteManager />} />
               <Route path="trash" element={<Trash />} />
