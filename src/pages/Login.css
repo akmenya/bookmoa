@@ -1,0 +1,109 @@
+.bookmoa-login {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max(37.13%, 360px);
+  min-height: 100svh;
+  background: #fff;
+  color: #111;
+  font-family: 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.bookmoa-login-art {
+  position: relative;
+  min-height: 100svh;
+  overflow: hidden;
+  background: #242424;
+}
+.bookmoa-login-media {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  object-fit: cover;
+  object-position: 50% 49%;
+}
+.bookmoa-login-panel {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100svh;
+  padding: 64px 32px;
+  text-align: center;
+}
+.bookmoa-login-content {
+  width: min(100%, 310px);
+  animation: bookmoa-login-enter 650ms ease-out both;
+}
+.bookmoa-login-mark {
+  display: block;
+  width: clamp(84px, 6vw, 104px);
+  height: auto;
+  margin: 0 auto;
+}
+.bookmoa-login-content h1 {
+  margin: 18px 0 0;
+  font-family: 'Helvetica Neue', Arial, sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: 0.1em;
+  padding-left: 0.1em;
+}
+.bookmoa-login-actions { margin-top: 48px; }
+.bookmoa-google-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 52px;
+  width: 100%;
+  padding: 12px 20px;
+  border: 1px solid #111;
+  border-radius: 999px;
+  background: #111;
+  color: #fff;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  cursor: pointer;
+  transition: transform 180ms ease, background-color 180ms ease;
+}
+.bookmoa-google-button:enabled:hover { background: #303030; transform: translateY(-2px); }
+.bookmoa-google-button:active { transform: translateY(0); }
+.bookmoa-google-button:focus-visible { outline: 2px solid #666; outline-offset: 5px; }
+.bookmoa-google-button svg { flex-shrink: 0; }
+.bookmoa-google-button:disabled { opacity: 0.6; cursor: progress; }
+.bookmoa-login-error {
+  margin-top: 16px;
+  color: #b91c1c;
+  font-size: 13px;
+  line-height: 1.6;
+  word-break: keep-all;
+}
+.bookmoa-login-playback {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.bookmoa-login-playback:focus-visible { outline: 2px solid white; outline-offset: -4px; }
+@keyframes bookmoa-login-enter { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 640px) {
+  .bookmoa-login { display: flex; flex-direction: column; }
+  .bookmoa-login-art { min-height: 0; height: 42svh; flex-shrink: 0; }
+  .bookmoa-login-media { object-position: 50% 32%; }
+  .bookmoa-login-panel { min-height: 58svh; padding: 36px 24px 56px; }
+  .bookmoa-login-mark { width: 76px; }
+  .bookmoa-login-content h1 { margin-top: 16px; font-size: 18px; }
+  .bookmoa-login-actions { margin-top: 36px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bookmoa-login-content { animation: none; }
+  .bookmoa-google-button { transition: none; }
+  .bookmoa-google-button:enabled:hover { transform: none; }
+}

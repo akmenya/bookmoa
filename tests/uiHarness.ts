@@ -11,6 +11,7 @@ export async function uiHarness(componentPath: string, exportName = 'default') {
   const output = join(directory, 'fixture.mjs');
   await build({
     stdin: { contents: `export { ${exportName} as Component } from ${JSON.stringify(resolve(componentPath))}; export * from 'ui-fixture';`, resolveDir: process.cwd() },
+    loader: { '.css': 'empty' },
     outfile: output, bundle: true, platform: 'node', format: 'esm', jsx: 'automatic', logLevel: 'silent',
     plugins: [{ name: 'firebase-and-ui-fixture', setup(builder) {
       builder.onResolve({ filter: /^(ui-fixture|react(?:\/jsx-runtime)?|firebase\/(auth|firestore)|react-router-dom|lucide-react)$/ }, () => ({ path: 'fixture', namespace: 'test' }));
