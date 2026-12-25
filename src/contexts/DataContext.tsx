@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import type { ReadingDates } from '../lib/readingPeriod';
 import { Book } from '../types';
 import { saveBookChange } from '../lib/bookMutations';
 import { INITIAL_USER_BOOKS } from '../lib/mockData';
@@ -16,7 +17,7 @@ interface DataContextType {
   books: Book[];
   isLoading: boolean;
   addBook: (bookData: Partial<Book>) => Promise<void>;
-  updateBook: (id: string, updates: Partial<Book>) => Promise<void>;
+  updateBook: (id: string, updates: Partial<Book>, expectedPeriod?: ReadingDates) => Promise<void>;
   deleteBook: (id: string) => Promise<void>;
   restoreBook: (id: string) => Promise<void>;
   permanentlyDeleteBook: (id: string) => Promise<void>;
@@ -89,11 +90,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const updateBook = async (id: string, updates: Partial<Book>) => {
-    if (spaceId) await saveBookChange(spaceId, id, { kind: 'update', updates });
+  const updateBook = async (id: string, updates: Partial<Book>, expectedPeriod?: ReadingDates) => {
+    if (spaceId) await saveBookChange(spaceId, id, { kind: 'update', updates, expectedPeriod });
     else setBooks(prev => prev.map(book => {
-      if (book.id === id) return { ...book, ...updates, ...(updates.status && updates.status !== 'completed' ? { completedAt: undefined } : {}) };
-      return updates.status === 'reading' && book.status === 'reading' ? { ...book, status: 'planned', completedAt: undefined } : book;
+      if (book.id === id) return { ...book, ...updates, ...(updates.status && updates.status !== 'completed' ? { completedAt: undefined } : {}),
+        ...(updates.status && updates.status !== 'reading' ? { targetAt: undefined } : {}) };
+      return updates.status === 'reading' && book.status === 'reading' ? { ...book, status: 'planned', completedAt: undefined, targetAt: undefined } : book;
     }));
   };
 

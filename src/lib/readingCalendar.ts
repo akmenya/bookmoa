@@ -35,6 +35,15 @@ export function calendarEntries(books: Book[]) {
 
 export type ReadingEntry = ReturnType<typeof calendarEntries>[number];
 
+// Current reads appear on the monthly grid only. A target is never a completion.
+export function currentEntries(books: Book[], today: string): ReadingEntry[] {
+  return books.flatMap(book => {
+    const start = koreaDay(book.startedAt);
+    if (book.deletedAt || book.status !== 'reading' || !start || start > today) return [];
+    return [{book, start, end: today}];
+  });
+}
+
 // Lines that overlap on the same day occupy separate rows.
 export function weekLines(days: string[], entries: ReadingEntry[]) {
   const lanes: number[] = [];

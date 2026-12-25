@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, MessageCircle } from 'lucide-react';
 import { BookCover } from '@/components/common/BookCover';
 import { useData } from '@/contexts/DataContext';
-import { calendarEntries, koreaDay, monthShift, monthWeeks, weekLines, type ReadingEntry } from '@/lib/readingCalendar';
+import { calendarEntries, currentEntries, koreaDay, monthShift, monthWeeks, weekLines, type ReadingEntry } from '@/lib/readingCalendar';
 import { sampleAccent } from '@/lib/coverAccent';
 import { bindingFor } from '@/lib/readingShelf';
 import { useGuestbook } from '@/components/guestbook/useGuestbook';
@@ -46,9 +46,10 @@ export default function Calendar() {
   const [params, setParams] = useSearchParams();
   const today = koreaDay(new Date().toISOString());
   const entries = useMemo(() => calendarEntries(books), [books]);
+  const ongoing = useMemo(() => currentEntries(books, today), [books, today]);
   const guest = useGuestbook();
   const day = params.get('day');
-  const latest = [entries.at(-1)?.end, guest.days.keys().next().value].filter(Boolean).sort().at(-1);
+  const latest = [ongoing[0]?.end, entries.at(-1)?.end, guest.days.keys().next().value].filter(Boolean).sort().at(-1);
   const requested = params.get('month') || '';
   const month = /^(?:19|20|21)\d{2}-(?:0[1-9]|1[0-2])$/.test(requested)
     ? requested : (latest || today).slice(0, 7);
@@ -59,7 +60,7 @@ export default function Calendar() {
   const finished = yearly.filter(e => e.end.startsWith(month));
   const first = weeks[0][0];
   const last = weeks.at(-1)![6];
-  const active = useMemo(() => entries.filter(e => e.start <= last && e.end >= first), [entries, first, last]);
+  const active = useMemo(() => [...entries, ...ongoing].filter(e => e.start <= last && e.end >= first), [entries, ongoing, first, last]);
   const colors = useMarkerColors(active);
   const change = (date: string) => setParams({month: date}, {replace: true});
   function selectDay(date?: string) {
@@ -108,9 +109,10 @@ export default function Calendar() {
                   {active.filter(e => e.end === date).map(({book, start, end}) => (
                     <Link key={book.id} to={'/library/' + book.id} className="calendar-cover"
                       title={book.title + ' · ' + (start === end ? end : start + ' – ' + end)}
-                      aria-label={end + ' 완독 ' + book.title}>
+                      aria-label={end + (book.status === 'reading' ? ' 읽는 중 ' : ' 완독 ') + book.title}>
                       <BookCover title={book.title} coverImage={book.coverImage} isbn={book.isbn}
                         showShadow={false} className="w-full rounded-[1px] border-0" />
+                      {book.status === 'reading' && <span className="absolute inset-x-0 bottom-0 bg-gray-900/90 py-0.5 text-center text-[10px] whitespace-nowrap text-white">읽는 중</span>}
                     </Link>
                   ))}
                 </div>
