@@ -10,6 +10,8 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { discussionThought, updateDiscussion } from '@/lib/discussions';
 import type { DiscussionChange, LegacyThoughtSlot, StoredBookDiscussion } from '@/lib/discussions';
 import { saveDiscussion } from '@/lib/saveDiscussion';
+import { useReadingPeriod } from '@/components/useReadingPeriod';
+import { periodLabel } from '@/lib/readingPeriod';
 import { LegacyThoughts } from '@/components/LegacyThoughts';
 
 export default function CurrentBook() {
@@ -29,6 +31,7 @@ export default function CurrentBook() {
 
   const currentBook = getActiveBooks().find(b => b.status === 'reading');
   
+  const period = useReadingPeriod(currentBook, JSON.stringify([spaceId, user?.uid]), false);
   const me = user?.nickname || user?.displayName || '사용자 1';
   const partnerName = partner?.nickname || partner?.displayName || '파트너';
 
@@ -167,11 +170,11 @@ export default function CurrentBook() {
     } finally { finishing.current = false; setIsFinishing(false); }
   };
 
-  const startedDate = currentBook.startedAt || currentBook.createdAt;
   const ownSavedAt = user?.uid ? discussionData?.thoughtsByUid?.[user.uid]?.updatedAt : undefined;
 
   return (
     <div className="max-w-4xl mx-auto py-8 px-4 md:px-8 space-y-12 pb-24">
+      {period.modal}
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between pb-12 border-b border-gray-100/60 gap-6">
         <div className="flex min-w-0 flex-col gap-5 min-[420px]:flex-row min-[420px]:items-end sm:gap-6">
@@ -190,9 +193,12 @@ export default function CurrentBook() {
             <div className="flex flex-wrap items-center gap-2 text-[15px] text-gray-400 font-light">
               <span>{currentBook.author}</span>
               <span>·</span>
-              <span>
-                읽는 중 ({startedDate ? new Date(startedDate).toLocaleDateString('ko-KR') : '방금'} 시작)
-              </span>
+              <span>읽는 중</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-600">
+              {periodLabel(currentBook) && <span>{periodLabel(currentBook)}</span>}
+              <button type="button" disabled={isFinishing} onClick={period.open}
+                className="py-1 text-xs font-medium text-gray-700 underline decoration-gray-300 underline-offset-4 hover:text-black">기간 편집</button>
             </div>
           </div>
         </div>

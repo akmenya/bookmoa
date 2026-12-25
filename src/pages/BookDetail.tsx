@@ -7,7 +7,6 @@ import {
   Trash2, 
   Edit2, 
   PlayCircle, 
-  X, 
   Check, 
   Sparkles, 
   RefreshCw, 
@@ -25,25 +24,24 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { discussionThought, updateDiscussion } from '@/lib/discussions';
 import type { DiscussionChange, LegacyThoughtSlot, StoredBookDiscussion, TimelineEntry } from '@/lib/discussions';
 import { saveDiscussion } from '@/lib/saveDiscussion';
+import { useReadingPeriod } from '@/components/useReadingPeriod';
+import { periodLabel } from '@/lib/readingPeriod';
 import { LegacyThoughts } from '@/components/LegacyThoughts';
 
 export default function BookDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user, partner, spaceId } = useAuth();
-  const { books, deleteBook, setCurrentBook, updateBook } = useData();
+  const { books, deleteBook, setCurrentBook } = useData();
   
   const book = books.find(b => b.id === id);
 
-  // Status edit modal
-  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-  const [editStatus, setEditStatus] = useState<any>(book?.status || 'planned');
-  const [editFinishedAt, setEditFinishedAt] = useState(book?.completedAt?.substring(0, 10) || '');
+  const period = useReadingPeriod(book, JSON.stringify([spaceId, user?.uid]), true);
 
   // Persistent Firestore thought & discussion data
   const [storedData, setStoredData] = useState<StoredBookDiscussion | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [bookAction, setBookAction] = useState<'delete' | 'current' | 'status' | null>(null);
+  const [bookAction, setBookAction] = useState<'delete' | 'current' | null>(null);
   const bookActionRunning = useRef(false);
   const discussionVersion = useRef(0);
   const [isAssigning, setIsAssigning] = useState(false);
@@ -119,7 +117,7 @@ export default function BookDetail() {
   const activeUser2Thought = discussionThought(storedData, partner?.uid, members);
   const activeSharedSummary = storedData?.sharedSummary || '';
 
-  const runBookAction = async (kind: 'delete' | 'current' | 'status', action: () => Promise<void>, onSuccess?: () => void) => {
+  const runBookAction = async (kind: 'delete' | 'current', action: () => Promise<void>, onSuccess?: () => void) => {
     if (bookActionRunning.current) return;
     bookActionRunning.current = true;
     const version = discussionVersion.current;
@@ -146,20 +144,6 @@ export default function BookDetail() {
     if (window.confirm('이 책을 현재 읽고 있는 책으로 설정하시겠습니까?')) {
       await runBookAction('current', () => setCurrentBook(book.id));
     }
-  };
-
-  const openStatusEditor = () => {
-    setSaveError(null);
-    setEditStatus(book.status);
-    setEditFinishedAt(book.completedAt?.substring(0, 10) || '');
-    setIsEditModalOpen(true);
-  };
-
-  const handleSaveEdit = async () => {
-    await runBookAction('status', () => updateBook(book.id, {
-      status: editStatus,
-      completedAt: editStatus === 'completed' && editFinishedAt ? new Date(editFinishedAt).toISOString() : undefined,
-    }), () => setIsEditModalOpen(false));
   };
 
   const persistDiscussion = async (change: DiscussionChange) => {
@@ -248,12 +232,12 @@ export default function BookDetail() {
               </button>
             )}
             <button 
-              onClick={openStatusEditor}
-                disabled={!!bookAction}
+              onClick={period.open}
+              disabled={!!bookAction}
               className="inline-flex items-center text-sm text-gray-500 hover:text-gray-900 transition-colors"
             >
               <Edit2 className="w-4 h-4 mr-1" />
-              상태 편집
+              상태 및 기간 편집
             </button>
             <button 
               onClick={handleDelete}
@@ -287,8 +271,7 @@ export default function BookDetail() {
                 <span>
                   {book.status === 'reading' && '읽는 중'}
                   {book.status === 'planned' && '읽기 예정'}
-                  {book.status === 'completed' && book.completedAt && `완독 (${new Date(book.completedAt).toLocaleDateString('ko-KR')})`}
-                  {book.status === 'completed' && !book.completedAt && `완독`}
+                  {book.status === 'completed' && '완독'}
                 </span>
                 {book.publisher && (
                   <>
@@ -297,6 +280,10 @@ export default function BookDetail() {
                   </>
                 )}
               </div>
+              {book.status !== 'planned' && <button onClick={period.open} disabled={!!bookAction}
+                className="inline-flex items-center gap-2 text-sm text-gray-600 hover:text-gray-950">
+                <Clock size={15} />{periodLabel(book) || '독서 기간 설정'}<Edit2 size={13} />
+              </button>}
             </div>
           </div>
         </div>
@@ -550,57 +537,7 @@ export default function BookDetail() {
         )}
       </div>
 
-      {/* Edit Status Modal */}
-      {isEditModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 p-4 backdrop-blur-sm">
-          <div className="bg-white w-full max-w-sm rounded-xl shadow-xl overflow-hidden flex flex-col p-6 space-y-6">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-medium text-gray-900">책 상태 편집</h2>
-              <button disabled={!!bookAction} onClick={() => setIsEditModalOpen(false)} className="text-gray-400 hover:text-gray-900">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-gray-700">상태</label>
-                <select 
-                  disabled={!!bookAction}
-                  value={editStatus}
-                  onChange={e => setEditStatus(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-200 rounded-md focus:outline-none focus:border-gray-900 text-sm"
-                >
-                  <option value="reading">읽는 중</option>
-                  <option value="completed">완독</option>
-                  <option value="planned">읽기 예정</option>
-                </select>
-              </div>
-
-              {editStatus === 'completed' && (
-                <div className="space-y-2">
-                  <label className="text-sm font-medium text-gray-700">완독 날짜</label>
-                  <input 
-                    type="date" 
-                    disabled={!!bookAction}
-                    value={editFinishedAt}
-                    onChange={e => setEditFinishedAt(e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-md focus:outline-none focus:border-gray-900 text-sm"
-                  />
-                </div>
-              )}
-            </div>
-
-            {saveError && <p role="alert" className="text-sm text-amber-700">{saveError}</p>}
-            <button 
-              disabled={!!bookAction}
-              onClick={handleSaveEdit}
-              className="w-full px-4 py-2 bg-gray-900 text-white rounded-md hover:bg-gray-800 transition-colors text-sm font-medium"
-            >
-              {bookAction === 'status' ? '저장 중...' : '저장'}
-            </button>
-          </div>
-        </div>
-      )}
+      {period.modal}
     </div>
   );
 }

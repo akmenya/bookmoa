@@ -74,3 +74,22 @@ test('rejected mutations leave data unchanged and propagate errors to every call
   assert.deepEqual(active(h),[path('A')]);
   assert.equal(h.f.docReads.get(statePath).currentBookId,'A');
 });
+
+test('manual reading dates survive selection, allow clearing and reject stale period edits', async t => {
+  const h = await fixture(t);
+  const save = (updates: object, expectedPeriod?: object) =>
+    h.Component('space', 'B', {kind:'update', updates, expectedPeriod});
+  await save({status:'reading', startedAt:'2026-03-01', targetAt:'2026-04-01'});
+  const original = h.f.docReads.get(path('B'));
+  assert.equal(original.startedAt,'2026-03-01');
+  await save({startedAt:'2026-03-02', targetAt:undefined}, original);
+  assert.equal(Object.hasOwn(h.f.docReads.get(path('B')), 'targetAt'), false);
+  await assert.rejects(save({startedAt:'2026-03-03'}, original), /독서 기간/);
+  assert.equal(h.f.docReads.get(path('B')).startedAt,'2026-03-02');
+  await save({targetAt:'2026-04-01'});
+  await save({status:'completed', completedAt:'2026-03-12'});
+  assert.equal(Object.hasOwn(h.f.docReads.get(path('B')), 'targetAt'), false);
+  await save({startedAt:undefined});
+  assert.equal(Object.hasOwn(h.f.docReads.get(path('B')), 'startedAt'), false);
+  assert.equal(h.f.docReads.get(path('B')).completedAt, '2026-03-12');
+});

@@ -130,14 +130,14 @@ test('status editor loads the latest book status after async loading and every r
   const h = await uiHarness('src/pages/BookDetail.tsx'); t.after(h.cleanup);
   h.render(h.Component); h.flushEffects();
   h.f.books=[book]; let tree=h.render(h.Component); h.flushEffects(); tree=h.render(h.Component);
-  control(tree,'button','상태 편집').props.onClick(); tree=h.render(h.Component);
+  control(tree,'button','상태 및 기간 편집').props.onClick(); tree=h.render(h.Component);
   let select=nodes(tree).find(item=>item.type==='select'); assert.equal(select.props.value,'reading');
   select.props.onChange(change('planned'));
   tree=h.render(h.Component); control(tree,'button','').props.onClick();
   h.f.books=[{...book,status:'completed',completedAt:'2026-12-08T00:00:00Z'}]; tree=h.render(h.Component);
-  control(tree,'button','상태 편집').props.onClick(); tree=h.render(h.Component);
+  control(tree,'button','상태 및 기간 편집').props.onClick(); tree=h.render(h.Component);
   select=nodes(tree).find(item=>item.type==='select'); assert.equal(select.props.value,'completed');
-  assert.equal(nodes(tree).find(item=>item.type==='input' && item.props.type==='date').props.value,'2026-12-08');
+  assert.equal(nodes(tree).find(item=>item.type==='input' && item.props['aria-label']==='완독일').props.value,'2026-12-08');
 });
 
 test('unsaved edits retain their text and status when partner snapshots arrive; success marks only the saved draft', {timeout:10000}, async t => {

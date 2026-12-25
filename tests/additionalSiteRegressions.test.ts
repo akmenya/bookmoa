@@ -43,12 +43,12 @@ test('book status failures keep the modal, selected status and date open for ret
   const h=await uiHarness('src/pages/BookDetail.tsx');t.after(h.cleanup);h.f.books=[book];
   h.f.dataOverrides.updateBook=async()=>{throw Error('failed');};
   let tree=h.render(h.Component);h.flushEffects();tree=h.render(h.Component);
-  control(tree,'button','상태 편집').props.onClick();tree=h.render(h.Component);
+  control(tree,'button','상태 및 기간 편집').props.onClick();tree=h.render(h.Component);
   nodes(tree).find(item=>item.type==='select').props.onChange(change('completed'));tree=h.render(h.Component);
-  nodes(tree).find(item=>item.type==='input'&&item.props.type==='date').props.onChange(change('2026-12-09'));tree=h.render(h.Component);
+  nodes(tree).find(item=>item.type==='input'&&item.props['aria-label']==='완독일').props.onChange(change('2026-12-09'));tree=h.render(h.Component);
   await control(tree,'button','저장').props.onClick();tree=h.render(h.Component);
   assert.equal(nodes(tree).find(item=>item.type==='select').props.value,'completed');
-  assert.equal(nodes(tree).find(item=>item.type==='input'&&item.props.type==='date').props.value,'2026-12-09');
+  assert.equal(nodes(tree).find(item=>item.type==='input'&&item.props['aria-label']==='완독일').props.value,'2026-12-09');
   assert.match(textOf(tree),/책 정보를 변경하지 못했습니다/);
   h.f.dataOverrides.updateBook=async()=>{};tree=h.render(h.Component);await control(tree,'button','저장').props.onClick();
   assert.equal(nodes(h.render(h.Component)).some(item=>item.type==='select'),false);

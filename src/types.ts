@@ -48,6 +48,7 @@ export type Book = {
   status: BookStatus;
   createdAt: string;
   startedAt?: string;
+  targetAt?: string;
   completedAt?: string;
   deletedAt?: string;
   quoteLookup?: BookQuoteLookup | null;

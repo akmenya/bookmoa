@@ -1,9 +1,10 @@
 import { collection, deleteField, doc, getDocsFromServer, query, runTransaction, where } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import type { Book } from '../types';
+import type { ReadingDates } from './readingPeriod';
 
 export type BookChange =
-  | { kind: 'update'; updates: Partial<Book> }
+  | { kind: 'update'; updates: Partial<Book>; expectedPeriod?: ReadingDates }
   | { kind: 'create'; book: Book }
   | { kind: 'restore' }
   | { kind: 'remove' };
@@ -29,6 +30,13 @@ export async function saveBookChange(spaceId: string, bookId: string, change: Bo
     const books = new Map(snapshots.flatMap((snapshot, index) => snapshot.exists() ? [[ids[index], { ...snapshot.data(), id: ids[index] } as Book] as const] : []));
     const latest = books.get(bookId);
     if (change.kind === 'create' ? !!latest : !latest) throw new Error('책 정보가 변경되었습니다. 새로고침 후 다시 시도해 주세요.');
+    if (change.kind === 'update' && change.expectedPeriod) {
+      const expected = change.expectedPeriod;
+      if (latest!.deletedAt || latest!.status !== expected.status || latest!.startedAt !== expected.startedAt
+          || latest!.completedAt !== expected.completedAt || latest!.targetAt !== expected.targetAt) {
+        throw new Error('독서 기간이 변경되었습니다. 다시 열어 주세요.');
+      }
+    }
     const updates: Record<string, any> = change.kind === 'update' ? { ...change.updates } : {};
     delete updates.id; delete updates.spaceId;
     if (change.kind === 'restore') {
@@ -36,7 +44,11 @@ export async function saveBookChange(spaceId: string, bookId: string, change: Bo
       if (latest!.status === 'reading') updates.status = 'planned';
     }
     if (updates.status && updates.status !== 'completed' || Object.hasOwn(updates, 'completedAt') && updates.completedAt === undefined) updates.completedAt = deleteField();
-    if (updates.status === 'reading') updates.startedAt = latest?.startedAt || new Date().toISOString();
+    if (updates.status === 'reading') updates.startedAt ||= latest?.startedAt || new Date().toISOString();
+    if (Object.hasOwn(updates, 'startedAt') && updates.startedAt === undefined) updates.startedAt = deleteField();
+    if ((updates.status && updates.status !== 'reading') || (Object.hasOwn(updates, 'targetAt') && updates.targetAt === undefined)) {
+      updates.targetAt = deleteField();
+    }
     const patch = Object.fromEntries(Object.entries(updates).filter(([, value]) => value !== undefined));
     const next = change.kind === 'create' ? change.book : { ...latest!, ...patch, ...(change.kind === 'restore' ? { deletedAt: undefined } : {}) };
     const isReading = (book: Book | undefined) => book?.status === 'reading' && !book.deletedAt;
@@ -45,7 +57,7 @@ export async function saveBookChange(spaceId: string, bookId: string, change: Bo
     const currentBookId = selecting ? bookId : remaining.find(book => book.id === previousCurrentId)?.id || remaining[0]?.id || null;
     // Read all documents above before the first write; retries re-read the shared state.
     for (const book of remaining) {
-      if (book.id !== currentBookId) transaction.update(doc(db, 'spaces', spaceId, 'books', book.id), { status: 'planned', completedAt: deleteField() });
+      if (book.id !== currentBookId) transaction.update(doc(db, 'spaces', spaceId, 'books', book.id), { status: 'planned', completedAt: deleteField(), targetAt: deleteField() });
     }
     const targetRef = doc(db, 'spaces', spaceId, 'books', bookId);
     if (change.kind === 'remove') transaction.delete(targetRef);
