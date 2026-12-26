@@ -174,7 +174,7 @@ export function ReadingShelf({ volumes }: { volumes: Volume[] }) {
   }
 
   return (
-    <section className="reading-shelf" aria-label="완독한 책장" aria-roledescription="회전 목록"
+    <section className="reading-shelf" aria-label="서재 책장" aria-roledescription="회전 목록"
       onKeyDown={e => {
         if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
         e.preventDefault();

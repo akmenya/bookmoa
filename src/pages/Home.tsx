@@ -15,7 +15,7 @@ export default function Home() {
         </div>
       ) : (
         <div className="space-y-4 px-5 pt-[35svh]" role="status">
-          <p className="text-lg">{isLoading ? '서재를 불러오는 중이에요.' : '다 읽은 책이 여기에 꽂혀요.'}</p>
+          <p className="text-lg">{isLoading ? '서재를 불러오는 중이에요.' : '라이브러리에 책을 추가하면 여기에 꽂혀요.'}</p>
           {!isLoading && <Link className="inline-block text-sm text-neutral-500 underline underline-offset-4" to="/library">라이브러리로 가기</Link>}
         </div>
       )}
