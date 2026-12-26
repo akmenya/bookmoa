@@ -2,7 +2,7 @@ import type { Book } from '../types';
 import { getSavedQuotes } from './bookQuotes';
 
 export function readingShelf(books: Book[]) {
-  return books.filter(book => book.status === 'completed' && !book.deletedAt)
+  return books.filter(book => !book.deletedAt)
     .sort((a, b) => (a.completedAt || a.createdAt).localeCompare(b.completedAt || b.createdAt))
     .map(book => ({
       book,
