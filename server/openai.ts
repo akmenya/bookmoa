@@ -1,5 +1,7 @@
-import OpenAI from 'openai';
-import { summarizeReviews, SummaryInputError } from './reviewSummary.js';
+import { readingModel } from './aiModel.js';
+import OpenAI, { APIConnectionTimeoutError, APIError } from 'openai';
+import { summaryMessages, type SummaryCode } from '../src/lib/summaryErrors.js';
+import { summarizeReviews, SummaryInputError, SummaryOutputError } from './reviewSummary.js';
 
 export interface SummaryInput {
   mode?: unknown;
@@ -27,12 +29,28 @@ interface OpenAIConfig {
   model?: string;
 }
 
+function failure(status: number, code: SummaryCode) {
+  return {status, code, message: summaryMessages[code]};
+}
+
 export function toPublicOpenAIError(error: unknown) {
-  if (error instanceof SummaryInputError) return {status:400, message:error.message};
-  const message = error instanceof Error ? error.message : '';
-  if (message.includes('OPENAI_API_KEY')) return { status: 503, message };
-  if (message.includes('5,000자')) return { status: 400, message };
-  return { status: 502, message: 'AI 요약 서비스에 일시적인 문제가 있습니다.' };
+  if (error instanceof SummaryInputError) return {...failure(400, error.code), message: error.message};
+  if (error instanceof SummaryOutputError) return failure(502, error.code);
+  if (error instanceof APIConnectionTimeoutError) return failure(504, 'TIMEOUT');
+  if (error instanceof APIError) {
+    const {code, status, type} = error;
+    if (code === 'insufficient_quota' || type === 'insufficient_quota' || code === 'billing_hard_limit_reached')
+      return failure(503, 'QUOTA');
+    if (status === 429) return failure(429, 'RATE_LIMIT');
+    if (code === 'model_not_found' || error.param === 'model' || status === 404) return failure(503, 'MODEL');
+    if (status === 401 || status === 403 || code === 'invalid_api_key') return failure(503, 'CONFIG');
+    if (status === 408 || status === 504) return failure(504, 'TIMEOUT');
+    if (code === 'context_length_exceeded') return failure(413, 'TOO_LONG');
+  }
+  if (error instanceof Error && error.message === 'OPENAI_API_KEY가 설정되지 않았습니다.') return failure(503, 'CONFIG');
+  if (error instanceof Error && error.message === '기록은 1자 이상 5,000자 이하여야 합니다.')
+    return {...failure(400, 'INPUT'), message: error.message};
+  return failure(502, 'UNAVAILABLE');
 }
 
 export async function createDiscussionSummary(input: SummaryInput, config: OpenAIConfig = {}) {
@@ -50,7 +68,7 @@ export async function createDiscussionSummary(input: SummaryInput, config: OpenA
 
   const client = new OpenAI({ apiKey });
   const response = await client.responses.create({
-    model: config.model || process.env.OPENAI_MODEL || 'gpt-5-mini',
+    model: readingModel(config.model, process.env.OPENAI_MODEL),
     store: false,
     max_output_tokens: 220,
     instructions:
@@ -86,7 +104,7 @@ export async function updateThoughtFlow(input: ThoughtFlowInput, config: OpenAIC
 
   const client = new OpenAI({ apiKey });
   const response = await client.responses.create({
-    model: config.model || process.env.OPENAI_FLOW_MODEL || 'gpt-5.6-terra',
+    model: readingModel(config.model, process.env.OPENAI_FLOW_MODEL, 'gpt-5.6-terra'),
     store: false,
     reasoning: { effort: 'low' },
     max_output_tokens: 650,

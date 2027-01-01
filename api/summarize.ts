@@ -2,6 +2,8 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createDiscussionSummary, toPublicOpenAIError } from '../server/openai.js';
 import { verifyFirebaseToken } from '../server/auth.js';
 
+export const config = { maxDuration: 60 };
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
@@ -10,6 +12,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   try {
     await verifyFirebaseToken(req.headers.authorization, process.env.FIREBASE_PROJECT_ID);
+    res.setHeader('Cache-Control', 'no-store');
     const summary = await createDiscussionSummary(req.body || {});
     return res.status(200).json({ summary });
   } catch (error) {
@@ -17,6 +20,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(401).json({ error: '로그인이 필요합니다.' });
     }
     const publicError = toPublicOpenAIError(error);
-    return res.status(publicError.status).json({ error: publicError.message });
+    // No raw SDK errors, credentials, payloads or model output in logs.
+    console.warn('summary request failed', publicError.code, publicError.status);
+    return res.status(publicError.status).json({ code: publicError.code, error: publicError.message });
   }
 }

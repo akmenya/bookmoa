@@ -1,3 +1,4 @@
+import { readingModel } from './aiModel.js';
 import OpenAI from 'openai';
 import type { FlowImportDraft } from '../src/types.js';
 import { isEventDate } from '../src/lib/flowTimeline.js';
@@ -58,7 +59,7 @@ export async function analyzeFlowImport(input: { text?: unknown; images?: unknow
   if (!apiKey) throw new Error('IMPORT_UNAVAILABLE');
   const client = new OpenAI({ apiKey, timeout: 50_000, maxRetries: 0 });
   const response = await client.responses.create({
-    model: config.model || process.env.OPENAI_IMPORT_MODEL || 'gpt-5-mini',
+    model: readingModel(config.model, process.env.OPENAI_IMPORT_MODEL),
     store: false,
     reasoning: { effort: 'low' },
     max_output_tokens: 6500,
