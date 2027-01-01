@@ -39,12 +39,26 @@ export function BookReviews({ book, reviews = [], previous = null, persist }: Pr
   const today = koreaDay(new Date().toISOString());
   const rounds = orderedRounds(reviews);
   const final = reviews.find(review => review.id === 'final');
-  const {key, hash} = useLocation();
+  const {key, hash, search} = useLocation();
   const target = rounds.find(round => hash === '#' + alertAnchor('review', round.id))?.id;
   useEffect(() => {
     if (target) setExpanded(target);
   }, [key, target]);
   const active = expanded === undefined ? rounds.at(-1)?.id : expanded;
+  const opened = useRef<string | null>(null);
+  useEffect(() => {
+    if (!user || opened.current === key) return;
+    opened.current = key;
+    if (draft) return;
+    const intent = new URLSearchParams(search).get('write');
+    if (intent === 'new') start();
+    if (intent === 'reply' && partner) {
+      const review = reviews.find(item => hash === '#' + alertAnchor('review', item.id));
+      if (review?.notes[partner.uid]?.content.trim() && !review.notes[user.uid]?.content.trim()) {
+        start(review, review.id === 'final');
+      }
+    }
+  }, [key, hash, search, user, partner, reviews, draft]);
   if (!user) return null;
 
   const members = [user, partner].filter(member => !!member);
@@ -214,7 +228,7 @@ export function BookReviews({ book, reviews = [], previous = null, persist }: Pr
 
   const overall = draft?.id === 'final';
   const issue = draft && reviewError(draft, today);
-  return <section aria-label="책평" className="space-y-5 text-gray-900">
+  return <section id="alert-reviews" aria-label="책평" className="space-y-5 text-gray-900">
     <div className="flex items-center justify-between gap-3">
       <h2 className="journal-heading">책평 <span className="journal-meta">{rounds.length}회</span></h2>
       <button className="journal-action" onClick={() => start()}><Plus size={16} />책평 추가</button>

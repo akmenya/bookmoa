@@ -9,6 +9,8 @@ import { bindingFor } from '@/lib/readingShelf';
 import { useGuestbook } from '@/components/guestbook/useGuestbook';
 import { GuestDrawer, GuestStatus } from '@/components/guestbook/GuestEntries';
 import './Calendar.css';
+import { useSchedules } from '@/hooks/useSchedules';
+import { validDay } from '@/lib/schedules';
 
 const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const weekdays = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
@@ -48,11 +50,11 @@ export default function Calendar() {
   const entries = useMemo(() => calendarEntries(books), [books]);
   const ongoing = useMemo(() => currentEntries(books, today), [books, today]);
   const guest = useGuestbook();
-  const day = params.get('day');
-  const latest = [ongoing[0]?.end, entries.at(-1)?.end, guest.days.keys().next().value].filter(Boolean).sort().at(-1);
-  const requested = params.get('month') || '';
+  const requestedDay = params.get('day') || '';
+  const day = validDay(requestedDay) ? requestedDay : '';
+  const requested = day.slice(0, 7) || params.get('month') || '';
   const month = /^(?:19|20|21)\d{2}-(?:0[1-9]|1[0-2])$/.test(requested)
-    ? requested : (latest || today).slice(0, 7);
+    ? requested : today.slice(0, 7);
   const year = month.slice(0, 4);
   const monthNumber = Number(month.slice(-2));
   const weeks = monthWeeks(month);
@@ -60,6 +62,15 @@ export default function Calendar() {
   const finished = yearly.filter(e => e.end.startsWith(month));
   const first = weeks[0][0];
   const last = weeks.at(-1)![6];
+  const schedules = useSchedules(first, last);
+  const byDay = useMemo(() => {
+    const groups = new Map<string, typeof schedules.rows>();
+    for (const item of schedules.rows) {
+      if (!groups.has(item.day)) groups.set(item.day, []);
+      groups.get(item.day)!.push(item);
+    }
+    return groups;
+  }, [schedules.rows]);
   const active = useMemo(() => [...entries, ...ongoing].filter(e => e.start <= last && e.end >= first), [entries, ongoing, first, last]);
   const colors = useMarkerColors(active);
   const change = (date: string) => setParams({month: date}, {replace: true});
@@ -83,7 +94,8 @@ export default function Calendar() {
         </div>
       </header>
       {guest.failed && <GuestStatus data={guest} />}
-      {day && guest.days.has(day) && <GuestDrawer day={day} data={guest} select={selectDay} />}
+      {schedules.failed && !day && <p role="alert" className="mt-3 text-sm text-red-700">일정을 불러오지 못했어요. <button className="underline" onClick={schedules.retry}>다시 시도</button></p>}
+      {day && <GuestDrawer day={day} data={guest} select={selectDay} schedules={schedules} />}
       <section aria-label="월별 독서 기록" key={month} className="calendar-grid">
         <div className="calendar-weekdays">{weekdays.map(day => <span key={day}>{day}</span>)}</div>
         {weeks.map(days => {
@@ -97,15 +109,18 @@ export default function Calendar() {
                     backgroundColor: colors[entry.book.coverImage || ''] ?? bindingFor(entry.book).accent,
                     marginTop: 'calc(' + lane + ' * var(--lane-height))'}} />
               ))}
-              {days.map(date => (
+              {days.map(date => {
+                const items = byDay.get(date) ?? [];
+                const count = guest.days.get(date)?.length ?? 0;
+                const titles = items.map(item => item.title).join(' · ');
+                return (
                 <div key={date} className="calendar-day" data-muted={!date.startsWith(month)} style={{paddingBottom: 'calc(' + depth + ' * var(--lane-height))'}}>
-                  {guest.days.has(date) ? (
-                    <button className="calendar-guest" aria-label={date + ' 방명록 ' + guest.days.get(date)!.length + '개'}
-                      aria-haspopup="dialog" aria-expanded={day === date} onClick={() => selectDay(date)}>
-                      <time dateTime={date} aria-current={date === today ? 'date' : undefined}>{date.slice(-2)}</time>
-                      <MessageCircle size={13} />
-                    </button>
-                  ) : <time dateTime={date} aria-current={date === today ? 'date' : undefined}>{date.slice(-2)}</time>}
+                  <button className="calendar-guest" disabled={!validDay(date)} title={titles || undefined}
+                    aria-label={date + ' 일정 ' + items.length + '개 단상 ' + count + '개'}
+                    aria-haspopup="dialog" aria-expanded={day === date} onClick={() => selectDay(date)}>
+                    <time dateTime={date} aria-current={date === today ? 'date' : undefined}>{date.slice(-2)}</time>
+                    {!!count && <MessageCircle size={13} />}
+                  </button>
                   {active.filter(e => e.end === date).map(({book, start, end}) => (
                     <Link key={book.id} to={'/library/' + book.id} className="calendar-cover"
                       title={book.title + ' · ' + (start === end ? end : start + ' – ' + end)}
@@ -115,8 +130,12 @@ export default function Calendar() {
                       {book.status === 'reading' && <span className="absolute inset-x-0 bottom-0 bg-gray-900/90 py-0.5 text-center text-[10px] whitespace-nowrap text-white">읽는 중</span>}
                     </Link>
                   ))}
+                  {items.length > 0 && <span className="calendar-schedule">
+                    <span>{items[0].title}</span>{items.length > 1 && <b>+{items.length-1}</b>}
+                  </span>}
                 </div>
-              ))}
+                );
+              })}
             </div>
           );
         })}

@@ -26,7 +26,7 @@ function GuestFeed() {
   const visible = Math.max(limit, index + 1);
   return (
     <section className="guest-page">
-      <h1>방명록</h1>
+      <h1>단상</h1>
       <Composer data={data} />
       <GuestStatus data={data} />
       {!data.loading && !data.failed && !data.entries.length && <p className="guest-loading">아직 남긴 글이 없어요.</p>}
@@ -91,7 +91,7 @@ function Composer({data, replyTo, close}: {data: GuestbookData; replyTo?: string
   return (
     <form className="guest-compose" onSubmit={send} onKeyDown={e => { if (e.key === 'Escape') setPicker(undefined); }}>
         <fieldset disabled={!!busy}>
-          <textarea ref={input} autoFocus={!!replyTo} aria-label={replyTo ? '답글 내용' : '방명록 내용'} rows={1} maxLength={maxText}
+          <textarea ref={input} autoFocus={!!replyTo} aria-label={replyTo ? '답글 내용' : '단상 내용'} rows={1} maxLength={maxText}
             placeholder={replyTo ? '답글 남기기…' : '한마디 남기기…'} value={text}
             onFocus={() => setPicker(undefined)}
             onChange={e => { setText(e.target.value); resize(e.target); }}

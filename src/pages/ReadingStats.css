@@ -1,0 +1,96 @@
+.reading-stats {
+  padding: clamp(16px,3vw,36px);
+  color: #27292e;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  container-type: inline-size;
+}
+.stats-charts, .stats-details { display: grid; gap: 18px; margin-top: 22px }
+.stats-charts { grid-template-columns: 1.35fr 1fr 1fr }
+.stats-details { grid-template-columns: 1.5fr 1fr; margin-top: 28px }
+.reading-stats section { min-width: 0 }
+.reading-stats h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 4px 9px;
+  color: #51555c;
+  font-weight: 600;
+}
+.reading-stats h2 span { margin-left: auto; color: #70747c; font-size: 11px; font-weight: 400 }
+.reading-stats h2 b { color: #202228 }
+.stats-card {
+  border: 1px solid #e6e7ea;
+  border-radius: 12px;
+  box-shadow: 0 5px 18px #1c283609;
+  height: 198px;
+}
+.stats-details .stats-card { height: 278px; overflow: auto; scrollbar-width: thin }
+.stats-empty { display: grid; place-items: center; height: 100%; color: #656974 }
+.stats-plot {
+  position: relative;
+  height: 136px;
+  margin: 25px 14px 0 35px;
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  font: 11px/1.4 var(--font-sans);
+  color: #656974;
+}
+.stats-gridline { position: absolute; inset-inline: 0; border-top: 1px dashed #e8eaed }
+.stats-gridline:first-child { border-top-style: solid }
+.stats-gridline span { position: absolute; right: calc(100% + 7px); transform: translateY(-50%) }
+.stats-plot svg { position: absolute; width: 100%; height: 100%; overflow: visible }
+.stats-plot a { position: relative; display: flex; align-items: end; justify-content: center }
+.stats-month { position: absolute; top: calc(100% + 9px) }
+.stats-bar { width: 55%; max-width: 20px; background: #616365; border-radius: 3px 3px 0 0 }
+.stats-point { position: absolute; width: 6px; height: 6px; background: #3989ef; border-radius: 50%; transform: translateY(50%) }
+.stats-value {
+  display: none; position: absolute; top: 10px; padding: 4px 7px; z-index: 1;
+  border-radius: 5px; background: #242832; color: white; white-space: nowrap; pointer-events: none;
+}
+.stats-plot a:is(:hover,:focus-visible) { background: #468eff0c }
+.stats-plot a:is(:hover,:focus-visible) .stats-value { display: block }
+.stats-plot a:is(:hover,:focus-visible) i { background: #2376df }
+.stats-ring-card { display: grid; justify-items: center; align-content: center; gap: 15px; height: 100% }
+.stats-ring { display: grid; width: 124px; aspect-ratio: 1; padding: 8px; border-radius: 50% }
+.stats-ring span {
+  background: white; border-radius: 50%; display: grid; justify-items: center; align-content: center;
+  color: #686c75; font-size: 11px; gap: 4px;
+}
+.stats-ring strong { color: #24262b; font-size: 32px; line-height: 1.1; letter-spacing: -.03em }
+.stats-key { display: flex; justify-content: center; flex-wrap: wrap; gap: 5px 12px; font-size: 11px; color: #545963 }
+.stats-key a { display: flex; align-items: center; gap: 4px }
+.stats-key i { width: 8px; height: 8px; border-radius: 2px }
+.stats-key b { color: #292d34 }
+.stats-key a:hover, .stats-row a:hover { text-decoration: underline }
+.stats-timeline { padding: 0 15px 10px; font-size: 12px }
+.stats-row { display: grid; grid-template-columns: 28% 1fr; align-items: center; min-height: 33px }
+.stats-row:first-child {
+  position: sticky; top: 0; background: white; z-index: 1; height: 39px;
+  font-size: 11px; color: #686c75; border-bottom: 1px solid #eceef0;
+}
+.stats-track {
+  position: relative; height: 100%; overflow: hidden;
+  background: linear-gradient(to right, #f1f2f4 1px, transparent 1px) 0 0 / calc(100% / 12) 100%;
+}
+.stats-track i {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  height: 14px; border-radius: 4px; min-width: 3px; box-shadow: inset 0 0 0 1px #0001;
+}
+.stats-recent { padding: 8px 12px }
+.stats-recent a { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; padding: 0 6px; height: 52px; font-size: 12px }
+.stats-recent a + a { border-top: 1px solid #f1f2f4 }
+.stats-recent time { font-size: 11px; color: #62666f }
+.stats-recent a:hover, a.stats-row:hover { background: #f7f9fb }
+@container (max-width: 895px) {
+  .stats-charts { grid-template-columns: 1fr 1fr }
+  .stats-charts section:first-child { grid-column: 1/-1 }
+  .stats-details { grid-template-columns: 1fr }
+}
+@container (max-width: 560px) {
+  .stats-charts { grid-template-columns: 1fr }
+  .stats-timeline { padding-inline: 8px }
+  .stats-row { grid-template-columns: 30% 1fr; font-size: 11px }
+  .stats-row:first-child { font-size: 10px }
+  .stats-key { column-gap: 8px }
+}

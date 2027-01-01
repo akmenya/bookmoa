@@ -9,7 +9,7 @@ import type { StoredBookDiscussion } from '@/lib/discussions';
 import { subscribeComments, type Comment, type PreviewBook } from '@/lib/recommendationComments';
 import { libraryAlerts, recommendationThreads } from '@/lib/libraryAlerts';
 
-// LibraryAlerts is keyed by account, space and partner. No previous reader's
+// ActivityProvider is keyed by account, space and partner. No previous reader's
 // activity is carried over while the new subscriptions are starting.
 export function useLibraryAlerts() {
   const {user, partner, spaceId} = useAuth();
@@ -92,6 +92,10 @@ export function useLibraryAlerts() {
 
   return {
     entries,
+    discussions,
+    guests: guestbook.entries,
+    recordsLoading: isLoading || guestbook.loading || !discussions,
+    recordsFailed: guestbook.failed || discussionError,
     loading: isLoading || (!!other && (guestbook.loading || !discussions || (!!db && threads.some(t => !comments.has(t.key))))),
     failed: !!other && (guestbook.failed || discussionError || threads.some(t => comments.get(t.key) === null)),
     retry: () => {

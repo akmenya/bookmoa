@@ -1,0 +1,90 @@
+/* Scope the palette to the signed-in reader. Book artwork and marker inks keep their own colors. */
+[data-theme="dark"] {
+  --canvas: #12151b;
+  background-color: var(--canvas);
+}
+
+/* Keep the dashboard, including its tab strip and book pages, on white paper. */
+[data-theme="dark"] > :is(header, main:not(:has(> .home-dashboard)), .fixed) {
+  color-scheme: dark;
+  color: var(--ink);
+  --surface: #1d222b;
+  --hover: #292f3a;
+  --line: #485364;
+  --muted: #aab5c7;
+  --ink: #edf1f8;
+  --color-white: var(--canvas);
+  --color-gray-50: var(--surface);
+  --color-gray-100: var(--hover);
+  --color-gray-200: var(--line);
+  --color-gray-300: #515c6d;
+  --color-gray-400: #98a5b8;
+  --color-gray-500: var(--muted);
+  --color-gray-600: #bac5d5;
+  --color-gray-700: #ccd5e1;
+  --color-gray-800: #dee5ef;
+  --color-gray-900: var(--ink);
+  --color-gray-950: #fff;
+  --color-neutral-50: var(--surface);
+  --color-neutral-100: var(--hover);
+  --color-neutral-200: var(--line);
+  --color-neutral-500: var(--muted);
+  --color-neutral-600: var(--color-gray-600);
+  --color-neutral-800: var(--color-gray-800);
+  --color-neutral-900: var(--ink);
+  --color-neutral-950: #fff;
+  --color-slate-100: var(--hover);
+  --color-slate-200: var(--line);
+  --color-slate-500: var(--muted);
+  --color-slate-600: var(--color-gray-600);
+  --color-slate-700: var(--color-gray-700);
+  --color-slate-800: var(--color-gray-800);
+  --color-slate-900: var(--ink);
+  --color-slate-950: #fff;
+  --color-stone-50: var(--surface);
+  --color-stone-100: var(--hover);
+  --color-stone-200: var(--line);
+  --color-stone-300: var(--color-gray-300);
+  --color-stone-400: var(--color-gray-400);
+  --color-blue-50: #20344e;
+  --color-blue-100: #2b4566;
+  --color-blue-700: #94c5ff;
+  --color-amber-50: #30291f;
+  --color-amber-100: #493722;
+  --color-amber-200: #78552e;
+  --color-amber-700: #ffc37f;
+  --color-amber-800: #ffd399;
+  --color-amber-900: #ffe4bc;
+  --color-emerald-50: #15332e;
+  --color-emerald-600: #60e1ae;
+  --color-emerald-700: #83e5bd;
+  --color-emerald-800: #b3f5d5;
+  --color-red-500: #ff8787;
+  --color-red-700: #ff9999;
+}
+
+[data-theme="dark"] > header { box-shadow: inset 0 -1px var(--hover) }
+[data-theme="dark"] .text-black { color: var(--ink) }
+[data-theme="dark"] [class~="bg-[#293249]"] { background: var(--ink) }
+[data-theme="dark"] [class~="bg-[#fffbf2]"] { background: var(--color-amber-50) }
+[data-theme="dark"] main:not(:has(> .home-dashboard)) :is([class~="bg-[#FAFAFA]"], .oak-case, .guest-selector, .guest-avatar, .guest-book) { background: var(--surface); color: var(--ink) }
+[data-theme="dark"] .bg-red-600.text-white { color: white }
+[data-theme="dark"] :is(.text-red-600, .guest-page [role=alert]) { color: #ff908a }
+[data-theme="dark"] :is(#account-actions, #library-alerts, dialog.bg-white, dialog.fixed, .oak-case) { outline: 1px solid var(--line) }
+[data-theme="dark"] .guest-page { background: var(--canvas); color: var(--ink) }
+[data-theme="dark"] .guest-page :is(.guest-compose, .guest-thread) { border-color: var(--line) }
+[data-theme="dark"] .guest-compose:focus-within { border-color: var(--muted) }
+[data-theme="dark"] .guest-page :is(.guest-tools small, .guest-loading, .guest-all, .guest-cancel,
+  .guest-post header button, .guest-date, .guest-post footer, .guest-actions, .guest-parent) { color: var(--muted) }
+[data-theme="dark"] .guest-page .guest-post footer button:hover { color: var(--ink) }
+[data-theme="dark"] :is(.guest-icon:hover, .guest-icon[aria-expanded=true], .guest-emojis button:hover,
+  .oak-empty button:hover) { background: var(--hover); color: var(--ink) }
+[data-theme="dark"] .guest-page .guest-submit { background: var(--ink); color: var(--canvas) }
+[data-theme="dark"] .guest-page .guest-submit:disabled { color: #c3ccda; background: #353d4a; opacity: 1 }
+[data-theme="dark"] .guest-submit:enabled:hover { background: #ccd5e1 }
+[data-theme="dark"] .oak-empty button { color: var(--ink); border-color: var(--line); background: var(--canvas) }
+[data-theme="dark"] .wishlist .shelf-spine::after { box-shadow: inset 0 0 0 1px #ffffff28 }
+[data-theme="dark"] main:not(:has(> .home-dashboard)) :is(.text-gray-200, .text-gray-300) { color: var(--muted) }
+[data-theme="dark"] main:not(:has(> .home-dashboard)) .hover\:text-black:hover { color: white }
+[data-theme="dark"] main:not(:has(> .home-dashboard)) :is(input, textarea)::placeholder { color: #a1adbe; opacity: 1 }
+[data-theme="dark"] main:not(:has(> .home-dashboard)) :is(input, textarea, select):focus-visible { outline: 2px solid #95bdff; outline-offset: 2px }

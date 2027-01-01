@@ -1,4 +1,5 @@
 import { discussionThought, orderedRounds, type DiscussionMember, type StoredBookDiscussion, type ReviewNote } from './discussions';
+import { validOneLine } from './reviewSummary';
 
 export function reviewPages(data: StoredBookDiscussion | null, members: DiscussionMember[]) {
   const reviews = data?.reviews ?? [];
@@ -21,8 +22,6 @@ export function reviewPages(data: StoredBookDiscussion | null, members: Discussi
 }
 
 export function pageLine(note?: ReviewNote) {
-  if (!note) return '';
-  if (note.oneLine) return note.oneLine.text;
-  const text = Array.from(note.content.trim().replace(/\s+/g, ' '));
-  return text.length <= 60 ? text.join('') : text.slice(0, 59).join('') + '…';
+  const summary = note?.oneLine?.text;
+  return validOneLine(summary) ? summary.trim() : '';
 }

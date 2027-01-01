@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Plus, Search } from 'lucide-react';
 import { useData } from '@/contexts/DataContext';
 import { BookCover } from '@/components/common/BookCover';
@@ -11,7 +11,9 @@ export default function Library() {
   const allBooks = getActiveBooks();
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [filter, setFilter] = useState<'all' | 'reading' | 'completed' | 'planned'>('all');
+  const [params, setParams] = useSearchParams();
+  const status = params.get('status');
+  const filter = status === 'reading' || status === 'completed' || status === 'planned' ? status : 'all';
   const [sort, setSort] = useState<'recent_read' | 'recent_added' | 'title' | 'author'>('recent_added');
   
   // Filter and Sort Books in Library
@@ -62,7 +64,7 @@ export default function Library() {
         <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
           <select 
             value={filter} 
-            onChange={(e) => setFilter(e.target.value as any)}
+            onChange={e => setParams(e.target.value === 'all' ? {} : {status: e.target.value}, {replace: true})}
             className="min-w-0 w-full px-3 py-2 text-sm border border-gray-200 rounded-md focus:outline-none focus:border-gray-900 appearance-none bg-white sm:min-w-[100px]"
           >
             <option value="all">전체</option>

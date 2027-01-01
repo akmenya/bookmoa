@@ -15,6 +15,12 @@ export async function uiHarness(componentPath: string, exportName = 'default') {
     define: { 'import.meta.env.DEV': 'false' },
     outfile: output, bundle: true, platform: 'node', format: 'esm', jsx: 'automatic', logLevel: 'silent',
     plugins: [{ name: 'firebase-and-ui-fixture', setup(builder) {
+      // Isolated consumers run the same hook as their parent provider.
+      builder.onResolve({filter: /ActivityContext$/}, () => ({path:'activity', namespace:'provider'}));
+      builder.onLoad({filter: /.*/, namespace:'provider'}, () => ({
+        contents: "export {useLibraryAlerts as useActivity} from './src/components/layout/useLibraryAlerts';",
+        resolveDir: process.cwd(),
+      }));
       builder.onResolve({ filter: /^(ui-fixture|react(?:\/jsx-runtime)?|firebase\/(auth|firestore)|react-router-dom|lucide-react)$/ }, () => ({ path: 'fixture', namespace: 'test' }));
       builder.onResolve({ filter: /(?:lib\/firebase|^\.\/firebase|^\.\/AuthContext|^@\/contexts\/AuthContext|^@\/hooks\/useAuth|^@\/contexts\/DataContext|components\/common\/BookCover|lib\/googleBooks|lib\/questions)$/ }, () => ({ path: 'fixture', namespace: 'test' }));
       builder.onLoad({ filter: /.*/, namespace: 'test' }, () => ({ contents: fixtureSource, loader: 'js' }));
@@ -70,7 +76,13 @@ export function render(Component, props={children:null}) { cursor = 0; return Co
 export function flushEffects() { for (const callback of f.pending.splice(0)) callback(); }
 export function unmount() { for (const effect of f.effects) effect?.cleanup?.(); }
 export default {};
+export const Bell='Icon',BookCheck='Icon',Heart='Icon',Reply='Icon',BookHeart='Icon';
 export const useLocation = () => f.location ?? {hash:'',key:'initial'};
+export const NavLink = 'a', Outlet = 'outlet';
+export function useSearchParams() {
+  const [params,set] = useState(() => new URLSearchParams(f.location?.search));
+  return [params, values => set(new URLSearchParams(values))];
+}
 export const Link = 'a'; export const useParams = () => ({id: f.routeBookId}); export const useNavigate = () => path => f.navCalls.push(path);
 export const useAuth = () => f.authState;
 export const useData = () => ({books:f.books, getActiveBooks:()=>f.books.filter(book=>!book.deletedAt), getTrashBooks:()=>f.books.filter(book=>!!book.deletedAt), restoreBook:async()=>{}, permanentlyDeleteBook:async()=>{}, addBook:async data => {f.writes.push(data); if(f.failWrite) throw Error('mock failure');}, updateBook:async()=>{}, deleteBook:async()=>{}, setCurrentBook:async()=>{}, ...f.dataOverrides});

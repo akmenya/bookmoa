@@ -14,6 +14,70 @@ const base = {uid:'mina', partner:'sungmo', name:'성모', guests:[], books:[], 
 const note = {content:'기억에 남는 부분',updatedAt:now};
 const review = {id:'round1',day:'2026-01-01',range:'첫 장',notes:{sungmo:note}};
 
+test('opening the bell clears all pages, persists across reload and counts only new alerts after closing', async t => {
+  const h = await uiHarness('src/components/layout/LibraryAlerts.tsx','LibraryAlerts');
+  const storage = new Map<string, string>();
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', {configurable:true, value:{
+    getItem: (key:string) => storage.get(key) ?? null,
+    setItem: (key:string,value:string) => storage.set(key,value),
+  }});
+  t.after(async () => {
+    if (original) Object.defineProperty(globalThis,'localStorage',original);
+    else Reflect.deleteProperty(globalThis,'localStorage');
+    h.unmount();
+    await h.cleanup();
+  });
+  const render = (open:boolean, keyId='mina') => {
+    const tree = h.render(h.Component,{keyId,open});
+    h.flushEffects();
+    return tree;
+  };
+  const badge = (tree:any) => textOf(nodes(tree).find(n=>n.type==='button'));
+  const rows = (tree:any) => nodes(tree).filter(n=>n.type==='a');
+  const highlighted = (tree:any) => rows(tree).filter(row=>textOf(row).includes('새 알림'));
+  const posts = (count:number) => {
+    const guest = h.f.listeners.find(l=>l.active && l.ref==='spaces/space/guestbook');
+    guest.callback({docs:Array.from({length:count},(_,i)=>({
+      id:'post'+i, data:()=>({...myPost,authorId:'sungmo',createdAt:{toDate:()=>new Date(now)}}),
+    }))});
+  };
+  render(false);
+  posts(25);
+  assert.equal(badge(render(false)),'25');
+  const opened = render(true);
+  assert.equal(badge(opened),'');
+  assert.equal(highlighted(opened).length,20);
+  assert.equal(highlighted(render(true)).length,20);
+  posts(26);
+  assert.equal(badge(render(true)),'');
+  nodes(render(true)).find(n=>n.props?.onScroll).props.onScroll({
+    currentTarget:{scrollHeight:1000,scrollTop:800,clientHeight:200},
+  });
+  assert.equal(highlighted(render(true)).length,26);
+  assert.equal(badge(render(false)),'');
+  assert.equal(highlighted(render(true)).length,0);
+  render(false);
+  const remount = (key:string) => {
+    h.unmount();
+    h.f.state=[]; h.f.effects=[];
+    render(false,key);
+    posts(26);
+    return badge(render(false,key));
+  };
+  assert.equal(remount('mina'),'');
+  posts(27);
+  assert.equal(badge(render(false)),'1');
+  assert.equal(badge(render(true)),'');
+  const mixed = render(true);
+  assert.equal(highlighted(mixed).length,1);
+  assert.match(highlighted(mixed)[0].props.className,/bg-blue-50\b/);
+  assert.equal(rows(mixed).filter(row=>row.props.className.includes('bg-white')).length,19);
+  assert.equal(badge(render(false)),'');
+  assert.equal(highlighted(render(true)).length,0);
+  assert.equal(remount('other'),'26');
+});
+
 test('guest posts, nested replies and likes target their specific entries, without self or hidden activity', () => {
   const post = {...myPost, authorId:'sungmo', id:'other', text:'사진과 글'};
   const reply = {...post, id:'reply', replyTo:myPost.id};
@@ -26,6 +90,8 @@ test('guest posts, nested replies and likes target their specific entries, witho
   assert.equal(events[0].href,'/guestbook#alert-guest-mine');
   assert.equal(events.find(e=>e.kind==='reply')?.href,'/guestbook#alert-guest-reply');
   assert.equal(events.find(e=>e.kind==='post')?.href,'/guestbook#alert-guest-other');
+  assert.equal(events.find(e=>e.kind==='post')?.title,'성모님의 단상');
+  assert.equal(events.find(e=>e.kind==='reply')?.title,'성모님의 단상 답글');
   assert.deepEqual(libraryAlerts({...base, guests:[myPost]}),[]);
   const [old] = libraryAlerts({...base, guests:[{...myPost,hearts:{sungmo:true}}]});
   assert.equal(old.time,null);

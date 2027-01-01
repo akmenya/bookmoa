@@ -10,6 +10,8 @@ import { DataProvider } from './contexts/DataContext';
 import useAuth from './hooks/useAuth';
 import AppLayout from './components/layout/AppLayout';
 import Home from './pages/Home';
+import { Dashboard } from './pages/Dashboard';
+import { HomeDashboard } from './pages/HomeDashboard';
 import CurrentBook from './pages/CurrentBook';
 import Wishlist from './pages/Wishlist';
 import WishlistDetail from './pages/WishlistDetail';
@@ -55,14 +57,17 @@ export default function App() {
                 </ProtectedRoute>
               }
             >
-              <Route index element={<Home />} />
-              <Route path="home" element={<Home />} />
+              <Route element={<HomeDashboard />}>
+                <Route index element={<Home />} />
+                <Route path="home" element={<Navigate to="/" replace />} />
+                <Route path="calendar" element={<Calendar />} />
+                <Route path="stats" element={<Dashboard />} />
+              </Route>
               <Route path="current" element={<CurrentBook />} />
               <Route path="wishlist" element={<Wishlist />} />
               <Route path="wishlist/:id" element={<WishlistDetail />} />
               <Route path="library" element={<Library />} />
               <Route path="library/:id" element={<BookDetail />} />
-              <Route path="calendar" element={<Calendar />} />
               <Route path="guestbook" element={<Guestbook />} />
               <Route path="flow" element={<Flow />} />
               <Route path="quotes" element={<QuoteManager />} />

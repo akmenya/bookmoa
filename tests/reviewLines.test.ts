@@ -38,10 +38,29 @@ test('home opens at final impressions, then newest round and keeps empty pages e
   assert.deepEqual(pages.map(p=>p.id),['final','02','01']);
   assert.equal(pageLine(pages[0].notes.sungmo),'상대방 한 줄 평');
   assert.equal(pageLine(pages[1].notes.sungmo),'');
-  assert.equal(pageLine(pages[1].notes.mina),'수정 전');
+  assert.equal(pageLine(pages[1].notes.mina),'');
   assert.equal(reviewPages({reviews:rounds},members)[0].id,'02');
   assert.equal(reviewPages(null,members)[0].id,'final');
-  assert.equal(pageLine(reviewPages({thoughtsByUid:{mina:original.notes.mina}},members)[0].notes.mina),'수정 전');
+  assert.equal(pageLine(reviewPages({thoughtsByUid:{mina:original.notes.mina}},members)[0].notes.mina),'');
+});
+
+test('a chapter review never fills the one-line space, even after clearing a manual line',()=>{
+  const content = '《종의 기원》 1장을 읽고\n' + '긴 책평 본문. '.repeat(15);
+  const round = {...original, id:'chapter1', notes:{
+    mina:{content,updatedAt:now}, sungmo:{content:'짧은 책평',updatedAt:now},
+  }};
+  const source = {reviews:[round]};
+  const [page] = reviewPages(source,members);
+  assert.equal(pageLine(page.notes.mina),'');
+  assert.equal(pageLine(page.notes.sungmo),'');
+  const edit = {...pageEdit,target:page.id};
+  const saved = write(source,edit);
+  const cleared = write(saved,{...edit,text:'',original:edit});
+  assert.equal(cleared.linesByReview[page.id].mina,undefined);
+  assert.equal(pageLine(reviewPages(cleared,members)[0].notes.mina),'');
+  assert.equal(cleared.ratingsByUid.mina,edit.rating);
+  assert.deepEqual(cleared.reviews,source.reviews);
+  assert.equal(pageLine({...page.notes.mina,oneLine:{text:content}}),'');
 });
 
 test('personal API accepts only one text, requests one sentence and rejects multi-line output',async t=>{
