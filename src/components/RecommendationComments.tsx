@@ -1,19 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { addDoc, collection, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc } from 'firebase/firestore';
+import { addDoc, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { ProfileAvatar } from '@/components/common/ProfileAvatar';
 import { Send } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useData } from '@/contexts/DataContext';
 import { auth, db } from '@/lib/firebase';
 import type { Book } from '@/types';
+import { commentsRef, subscribeComments, type Comment, type PreviewBook } from '@/lib/recommendationComments';
+import { alertAnchor } from '@/lib/alertAnchor';
 
-type Comment = { id: string; authorId: string; text: string; createdAt: string };
-type PreviewBook = Book & { previewComments?: Record<string, Comment[]> };
 type Props = { book: Book; ownerId: string; threadId: string; disabled?: boolean };
-
-function commentsRef(spaceId: string, bookId: string, ownerId: string, threadId: string) {
-  return collection(db, 'spaces', spaceId, 'books', bookId, 'recommendations', ownerId, 'threads', threadId, 'comments');
-}
 
 const dateFormat = new Intl.DateTimeFormat('ko-KR', {
   month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Seoul',
@@ -37,16 +33,7 @@ export default function RecommendationComments({ book, ownerId, threadId, disabl
 
   useEffect(() => {
     if (!spaceId || !db) return;
-    const ref = commentsRef(spaceId, book.id, ownerId, threadId);
-    return onSnapshot(query(ref, orderBy('createdAt', 'asc')), snapshot => {
-      const rows: Comment[] = [];
-      snapshot.forEach(item => {
-        const data = item.data({ serverTimestamps: 'estimate' });
-        if (data.hidden) return;
-        rows.push({ id: item.id, authorId: data.authorId, text: data.text, createdAt: data.createdAt.toDate().toISOString() });
-      });
-      setComments(rows);
-    }, () => {
+    return subscribeComments(spaceId, book.id, ownerId, threadId, setComments, () => {
       setComments(undefined);
       setLoadFailed(true);
     });
@@ -109,7 +96,7 @@ export default function RecommendationComments({ book, ownerId, threadId, disabl
       : entries.length > 0 && <ol aria-live="polite" className="space-y-5">
         {entries.map(comment => {
           const author = [user, partner].find(person => person?.uid === comment.authorId);
-          return <li key={comment.id} className="flex items-start gap-3 text-sm">
+          return <li key={comment.id} id={alertAnchor('comment', threadId, comment.id)} className="flex items-start gap-3 text-sm">
             <div className="shrink-0"><ProfileAvatar photoURL={author?.photoURL} nickname={author?.nickname || author?.displayName}/></div>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-x-2">

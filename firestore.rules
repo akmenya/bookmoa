@@ -98,7 +98,8 @@ service cloud.firestore {
           return d.diff(resource.data).affectedKeys().hasOnly(['hearts'])
             && d.hearts is map
             && d.hearts.diff(resource.data.hearts).affectedKeys().hasOnly([request.auth.uid])
-            && (!(request.auth.uid in d.hearts) || d.hearts[request.auth.uid] == true);
+            && (!(request.auth.uid in d.hearts) || d.hearts[request.auth.uid] == true
+              || d.hearts[request.auth.uid] == request.time);
         }
         allow read: if isSpaceMember(spaceId);
         allow create: if isSpaceMember(spaceId) && validEntry(request.resource.data);

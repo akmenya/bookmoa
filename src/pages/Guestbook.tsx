@@ -1,3 +1,5 @@
+import { alertAnchor } from '@/lib/alertAnchor';
+import { useLocation } from 'react-router-dom';
 import { useRef, useState, type FormEvent } from 'react';
 import { BookOpen, ChevronDown, ImagePlus, Smile, X } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
@@ -18,25 +20,29 @@ function GuestFeed() {
   const [limit, setLimit] = useState(20);
   const [replyId, setReplyId] = useState('');
   const threads = guestThreads(data.entries);
+  const {hash} = useLocation();
+  const targeted = (entry: {id: string}) => hash === '#' + alertAnchor('guest', entry.id);
+  const index = hash ? threads.findIndex(({root, replies}) => targeted(root) || replies.some(targeted)) : -1;
+  const visible = Math.max(limit, index + 1);
   return (
     <section className="guest-page">
       <h1>방명록</h1>
       <Composer data={data} />
       <GuestStatus data={data} />
       {!data.loading && !data.failed && !data.entries.length && <p className="guest-loading">아직 남긴 글이 없어요.</p>}
-      {threads.slice(0, limit).map(({root, replies}) => (
+      {threads.slice(0, visible).map(({root, replies}) => (
         <section className="guest-thread" key={root.id}>
-          <article className="guest-post">
+          <article id={alertAnchor('guest', root.id)} className="guest-post">
             <GuestPost entry={root} store={data.store!} interactive
               onReply={() => setReplyId(id => id === root.id ? '' : root.id)} />
           </article>
-          {replies.map(reply => <article className="guest-post guest-response" key={reply.id}>
+          {replies.map(reply => <article id={alertAnchor('guest', reply.id)} className="guest-post guest-response" key={reply.id}>
             <GuestPost entry={reply} store={data.store!} interactive />
           </article>)}
           {replyId === root.id && <Composer data={data} replyTo={root.id} close={() => setReplyId('')} />}
         </section>
       ))}
-      {limit < threads.length && <button className="guest-all" onClick={() => setLimit(n => n+20)}>더 보기</button>}
+      {visible < threads.length && <button className="guest-all" onClick={() => setLimit(visible + 20)}>더 보기</button>}
     </section>
   );
 }

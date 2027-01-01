@@ -35,6 +35,7 @@ export type WishlistNote = {
   recommendation: string;
   motivation: string;
   threadId?: string;
+  recommendedAt?: string;
 };
 
 export type Book = {

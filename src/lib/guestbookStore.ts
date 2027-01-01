@@ -1,4 +1,4 @@
-import { collection, deleteField, doc, FieldPath, getDoc, onSnapshot, serverTimestamp, updateDoc, writeBatch } from 'firebase/firestore';
+import { type Timestamp, collection, deleteField, doc, FieldPath, getDoc, onSnapshot, serverTimestamp, updateDoc, writeBatch } from 'firebase/firestore';
 import { openDB } from 'idb';
 import { db } from './firebase';
 import { guestFields, type GuestDraft, type GuestEntry } from './guestbook';
@@ -19,7 +19,10 @@ export function guestbookStore(spaceId: string | null, uid: string) {
       return onSnapshot(posts, snapshot => {
         const entries = snapshot.docs.map(item => {
           const data = item.data({serverTimestamps: 'estimate'});
-          return {...data, id: item.id, createdAt: data.createdAt.toDate().toISOString()} as GuestEntry;
+          // Old clients stored a boolean without the time of the reaction.
+          const hearts = Object.fromEntries(Object.entries(data.hearts ?? {}).map(([id, value]) =>
+            [id, typeof value === 'boolean' ? value : (value as Timestamp).toDate().toISOString()]));
+          return {...data, hearts, id: item.id, createdAt: data.createdAt.toDate().toISOString()} as GuestEntry;
         });
         receive(entries);
       }, fail);
@@ -39,7 +42,7 @@ export function guestbookStore(spaceId: string | null, uid: string) {
     async change(id: string, action: Change) {
       const post = doc(posts, id);
       if (action.kind === 'hide') await updateDoc(post, {hidden: true});
-      else await updateDoc(post, new FieldPath('hearts', uid), action.liked ? true : deleteField());
+      else await updateDoc(post, new FieldPath('hearts', uid), action.liked ? serverTimestamp() : deleteField());
     },
   };
 }
@@ -100,7 +103,7 @@ function previewStore(uid: string) {
       if (action.kind === 'hide') {
         if (entry.authorId !== uid) throw new Error('내 글만 숨길 수 있어요.');
         entry.hidden = true;
-      } else if (action.liked) entry.hearts[uid] = true;
+      } else if (action.liked) entry.hearts[uid] = new Date().toISOString();
       else delete entry.hearts[uid];
       await Promise.all([tx.store.put(entry), tx.done]);
       notify();

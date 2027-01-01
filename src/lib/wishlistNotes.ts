@@ -16,6 +16,8 @@ export function changeNote(book: Book, uid: string, expected: WishlistNote, valu
     const next: WishlistNote = { recommendation: value.recommendation, motivation: value.motivation };
     // Older recommendations use the author's ID until the recommendation is removed.
     if (next.recommendation) {
+      if (previous?.recommendation !== next.recommendation) next.recommendedAt = new Date().toISOString();
+      else if (previous.recommendedAt) next.recommendedAt = previous.recommendedAt;
       next.threadId = previous?.recommendation ? previous.threadId ?? uid : crypto.randomUUID();
     }
     notes[uid] = next;
