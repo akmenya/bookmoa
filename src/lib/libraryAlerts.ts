@@ -58,7 +58,7 @@ export function libraryAlerts({uid, partner, name, books, guests, discussions, c
     const preview = post.text.trim() || '사진';
     if (post.authorId === partner) {
       add(post.replyTo ? 'reply' : 'post', href, post.createdAt,
-        name + (post.replyTo ? '님의 방명록 답글' : '님의 방명록 글'), preview);
+        name + (post.replyTo ? '님의 단상 답글' : '님의 단상'), preview);
     } else if (post.authorId === uid && post.hearts[partner]) {
       const liked = post.hearts[partner];
       add('like', href, typeof liked === 'string' ? liked : undefined,

@@ -219,7 +219,7 @@ export default function BookDetail() {
         </div>
       </div>
 
-      <div key={JSON.stringify([spaceId, book.id, book.title, book.author, user?.uid])}>
+      <div id="alert-question" key={JSON.stringify([spaceId, book.id, book.title, book.author, user?.uid])}>
         <BookQuestion book={book} persist={persistDiscussion} />
       </div>
 

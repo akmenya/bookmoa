@@ -109,6 +109,26 @@ service cloud.firestore {
             && request.resource.data.hidden == true));
       }
 
+      match /schedules/{eventId} {
+        function validSchedule(d) {
+          return d.keys().hasOnly(['authorId', 'title', 'time', 'day', 'bookId', 'hidden', 'version'])
+            && d.authorId == request.auth.uid && d.hidden is bool && d.version is int
+            && d.title is string && d.title.size() <= 100 && d.title.matches('.*[^\\s　].*')
+            && d.day is string && d.day.matches('(19|20|21)[0-9]{2}-((01|03|05|07|08|10|12)-(0[1-9]|[12][0-9]|3[01])|(04|06|09|11)-(0[1-9]|[12][0-9]|30)|02-(0[1-9]|1[0-9]|2[0-9]))')
+            && (!d.day.matches('.*-02-29') || d.day.matches('(2000|(19|20|21)(0[48]|[2468][048]|[13579][26]))-02-29'))
+            && d.time is string && (d.time == '' || d.time.matches('([01][0-9]|2[0-3]):[0-5][0-9]'))
+            && d.bookId is string && d.bookId.size() <= 256;
+        }
+        allow read: if isSpaceMember(spaceId);
+        allow create: if isSpaceMember(spaceId) && validSchedule(request.resource.data)
+          && request.resource.data.hidden == false && request.resource.data.version == 1;
+        allow update: if isSpaceMember(spaceId) && resource.data.authorId == request.auth.uid
+          && !resource.data.hidden && validSchedule(request.resource.data)
+          && request.resource.data.version == resource.data.version + 1
+          && (!request.resource.data.hidden ||
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hidden','version']));
+      }
+
       match /guestbookPhotos/{entryId} {
         function parentAfter() {
           return getAfter(/databases/$(database)/documents/spaces/$(spaceId)/guestbook/$(entryId)).data;

@@ -1,9 +1,10 @@
 import { useState, useRef, useEffect } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { cn } from '@/lib/utils';
-import { Home, BookOpen, BookHeart, Library, CalendarDays, MessageCircle, Route, Menu, Quote, Trash2, LogOut, UserPlus, Copy, Check, X } from 'lucide-react';
+import { Quote, Trash2, LogOut, UserPlus, Copy, Check, X, Moon, Sun } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { LibraryAlerts } from './LibraryAlerts';
+import { ActivityProvider } from './ActivityContext';
 import { BrandLogo } from '@/components/common/BrandLogo';
 import { ProfileAvatar } from '@/components/common/ProfileAvatar';
 
@@ -11,6 +12,17 @@ export default function AppLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, partner, logout } = useAuth();
+  const [dark, setDark] = useState(() => {
+    try { return localStorage.getItem('bookmoa:theme') === 'dark'; }
+    catch { return false; }
+  });
+  const themeLabel = dark ? '라이트 모드로 전환' : '다크 모드로 전환';
+  function toggleTheme() {
+    setPanel(null);
+    setDark(!dark);
+    try { localStorage.setItem('bookmoa:theme', dark ? 'light' : 'dark'); }
+    catch { /* Keep the selection for this visit when storage is unavailable. */ }
+  }
   const [panel, setPanel] = useState<'profile' | 'alerts' | null>(null);
   const isDropdownOpen = panel === 'profile';
   const alertsOpen = panel === 'alerts';
@@ -18,22 +30,17 @@ export default function AppLayout() {
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
   const [logoutError, setLogoutError] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => localStorage.getItem('bookmoa-sidebar-collapsed') === 'true');
-  const [isMobile, setIsMobile] = useState(() => window.matchMedia('(width < 48rem)').matches);
-  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-  const menuButtonRef = useRef<HTMLButtonElement>(null);
   const navigationRef = useRef<HTMLElement>(null);
   const mainRef = useRef<HTMLElement>(null);
-  const menuExpanded = isMobile ? isDrawerOpen : !isSidebarCollapsed;
   const dropdownRef = useRef<HTMLDivElement>(null);
   const profileButtonRef = useRef<HTMLButtonElement>(null);
 
   const inviteCode = user?.spaceId || 'SAYU-INIT';
 
   useEffect(() => {
-    if (location.pathname === '/calendar' || location.pathname === '/guestbook') mainRef.current?.scrollTo({top: 0});
+    mainRef.current?.scrollTo({top: 0});
     setPanel(null);
-    setIsDrawerOpen(false);
+    navigationRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView({block:'nearest', inline:'nearest'});
   }, [location.pathname]);
 
   useEffect(() => {
@@ -51,35 +58,13 @@ export default function AppLayout() {
       target.tabIndex = -1;
       target.focus({preventScroll: true});
       target.scrollIntoView({block: target.offsetHeight > main.clientHeight ? 'start' : 'center'});
-      target.animate?.([{backgroundColor: '#fef3c7'}, {backgroundColor: 'transparent'}], {duration: 2000});
+      const highlight = target.closest('[data-theme="dark"]') ? '#514327' : '#fef3c7';
+      target.animate?.([{backgroundColor: highlight}, {backgroundColor: 'transparent'}], {duration: 2000});
     }
     observer.observe(main, {childList: true, subtree: true, attributes: true, attributeFilter: ['id']});
     findTarget();
     return () => observer.disconnect();
   }, [location.key, location.hash]);
-
-  useEffect(() => {
-    const media = window.matchMedia('(width < 48rem)');
-    const resize = () => {
-      setIsMobile(media.matches);
-      setIsDrawerOpen(false);
-    };
-    media.addEventListener('change', resize);
-    return () => media.removeEventListener('change', resize);
-  }, []);
-
-  useEffect(() => {
-    if (!isDrawerOpen) return;
-    const nav = navigationRef.current;
-    nav?.querySelector<HTMLElement>('a[aria-current="page"], a')?.focus();
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      setIsDrawerOpen(false);
-      menuButtonRef.current?.focus();
-    };
-    document.addEventListener('keydown', escape);
-    return () => document.removeEventListener('keydown', escape);
-  }, [isDrawerOpen]);
 
   useEffect(() => {
     if (!panel && !isInviteModalOpen) return;
@@ -102,23 +87,17 @@ export default function AppLayout() {
     };
   }, [panel, isInviteModalOpen]);
 
-  useEffect(() => {
-    localStorage.setItem('bookmoa-sidebar-collapsed', String(isSidebarCollapsed));
-  }, [isSidebarCollapsed]);
-
   const closeInvite = () => {
     setIsInviteModalOpen(false);
     profileButtonRef.current?.focus();
   };
 
   const navItems = [
-    { name: '홈', path: '/', icon: Home },
-    { name: '읽고 있는 책', path: '/current', icon: BookOpen },
-    { name: '읽고 싶은 책', path: '/wishlist', icon: BookHeart },
-    { name: '라이브러리', path: '/library', icon: Library },
-    { name: '달력', path: '/calendar', icon: CalendarDays },
-    { name: '방명록', path: '/guestbook', icon: MessageCircle },
-    { name: '생각의 흐름', path: '/flow', icon: Route },
+    { name: '읽고 있는 책', path: '/current' },
+    { name: '읽고 싶은 책', path: '/wishlist' },
+    { name: '라이브러리', path: '/library' },
+    { name: '단상', path: '/guestbook' },
+    { name: '생각의 흐름', path: '/flow' },
   ];
 
   const isNavActive = (path: string) => {
@@ -144,38 +123,46 @@ export default function AppLayout() {
   };
 
   return (
-    <div className="flex h-screen h-dvh w-full min-w-0 flex-col overflow-hidden bg-white font-sans text-gray-900">
-      <header className="relative z-30 flex h-14 shrink-0 items-center justify-between bg-white px-2 md:pl-3.5 md:pr-6">
-        <div className="flex items-center gap-2 md:gap-3">
-          <button
-            ref={menuButtonRef}
-            type="button"
-            aria-label={menuExpanded ? '주 메뉴 접기' : '주 메뉴 펼치기'}
-            aria-expanded={menuExpanded}
-            aria-controls="reading-navigation"
-            onClick={() => {
-              setPanel(null);
-              if (isMobile) setIsDrawerOpen(open => !open);
-              else setIsSidebarCollapsed(collapsed => !collapsed);
-            }}
-            className="flex size-11 items-center justify-center rounded-full text-black transition-colors hover:bg-neutral-100 focus-visible:bg-neutral-100 active:bg-neutral-200"
-          >
-            {isDrawerOpen ? <X size={25} /> : <Menu size={26} strokeWidth={1.9} />}
+    <ActivityProvider key={JSON.stringify([user?.uid, user?.spaceId, partner?.uid])}>
+    <div data-theme={dark ? 'dark' : 'light'} className="flex h-screen h-dvh w-full min-w-0 flex-col overflow-hidden bg-white font-sans text-gray-900">
+      <header className="relative z-30 grid shrink-0 grid-cols-[1fr_auto] items-center bg-white px-3 md:px-6 min-[900px]:grid-cols-[1fr_auto_1fr]">
+        <Link to="/" aria-label="BOOKMOA 홈" aria-current={isNavActive('/') ? 'page' : undefined}
+          className="flex h-14 items-center justify-self-start">
+          <BrandLogo header />
+        </Link>
+        <nav
+          ref={navigationRef}
+          id="reading-navigation"
+          aria-label="주 메뉴"
+          className="col-span-full row-start-2 flex min-w-0 gap-2 overflow-x-auto overscroll-x-contain text-xs [scrollbar-width:none] sm:gap-5 min-[900px]:col-span-1 min-[900px]:col-start-2 min-[900px]:row-start-1 min-[900px]:gap-7 lg:gap-9"
+        >
+          {navItems.map(({ name, path }) => {
+            const active = isNavActive(path);
+            return (
+              <Link
+                key={path}
+                to={path}
+                aria-current={active ? 'page' : undefined}
+                className={cn(
+                  'flex h-11 shrink-0 items-center whitespace-nowrap px-1 transition-colors first:ml-auto last:mr-auto hover:text-slate-950 focus-visible:outline-offset-[-2px]',
+                  active ? 'font-bold text-slate-950' : 'font-medium text-slate-600'
+                )}
+              >
+                {name}
+              </Link>
+            );
+          })}
+        </nav>
+        <div className="relative z-10 col-start-2 row-start-1 flex items-center justify-self-end gap-1 lg:gap-2 min-[900px]:col-start-3" ref={dropdownRef}>
+          <button type="button" aria-label={themeLabel} title={themeLabel} onClick={toggleTheme}
+            className="grid size-10 cursor-pointer place-items-center rounded-full hover:bg-neutral-100">
+            {dark ? <Sun size={20} aria-hidden /> : <Moon size={20} aria-hidden />}
           </button>
-          <Link to="/" aria-label="BOOKMOA 홈" onClick={() => setIsDrawerOpen(false)} className="flex h-11 items-center">
-            <BrandLogo header />
-          </Link>
-        </div>
-        <div className="relative flex items-center gap-1 md:gap-3" ref={dropdownRef}>
           <LibraryAlerts
-            key={JSON.stringify([user?.uid, user?.spaceId, partner?.uid])}
             keyId={JSON.stringify([user?.uid, user?.spaceId])}
             open={alertsOpen}
             buttonRef={alertsButtonRef}
-            onToggle={() => {
-              setIsDrawerOpen(false);
-              setPanel(alertsOpen ? null : 'alerts');
-            }}
+            onToggle={() => setPanel(alertsOpen ? null : 'alerts')}
             onClose={() => setPanel(null)}
           />
           <button
@@ -185,7 +172,6 @@ export default function AppLayout() {
             aria-expanded={isDropdownOpen}
             aria-controls={isDropdownOpen ? 'account-actions' : undefined}
             onClick={() => {
-              setIsDrawerOpen(false);
               setLogoutError(false);
               setPanel(isDropdownOpen ? null : 'profile');
             }}
@@ -244,57 +230,9 @@ export default function AppLayout() {
         </div>
       </header>
 
-      <div className="relative flex min-h-0 flex-1">
-        {isDrawerOpen && (
-          <button
-            type="button"
-            tabIndex={-1}
-            aria-label="주 메뉴 닫기"
-            className="absolute inset-0 z-10 bg-black/15"
-            onClick={() => {
-              setIsDrawerOpen(false);
-              menuButtonRef.current?.focus();
-            }}
-          />
-        )}
-        <nav
-          ref={navigationRef}
-          id="reading-navigation"
-          aria-label="주 메뉴"
-          className={cn(
-            'flex shrink-0 flex-col gap-1 overflow-x-hidden overflow-y-auto bg-white py-3 pl-2 pr-3 md:pl-3.5 text-neutral-950 motion-safe:transition-[width] motion-safe:duration-200',
-            isMobile
-              ? 'absolute inset-y-0 left-0 z-20 w-[min(264px,85vw)]'
-              : menuExpanded ? 'w-[232px]' : 'w-[70px]',
-            isMobile && !isDrawerOpen && 'hidden'
-          )}
-        >
-          {navItems.map(({ name, path, icon: Icon }) => {
-            const active = isNavActive(path);
-            return (
-              <Link
-                key={path}
-                to={path}
-                aria-label={name}
-                aria-current={active ? 'page' : undefined}
-                title={menuExpanded ? undefined : name}
-                onClick={() => setIsDrawerOpen(false)}
-                className={cn(
-                  'flex h-12 shrink-0 items-center gap-5 whitespace-nowrap px-2.5 text-[13px] transition-colors hover:bg-neutral-100',
-                  menuExpanded ? 'rounded-xl' : 'h-11 rounded-full',
-                  active && 'bg-neutral-100 font-bold'
-                )}
-              >
-                <Icon aria-hidden="true" size={24} strokeWidth={active ? 2.15 : 1.9} className="shrink-0" />
-                {menuExpanded && <span>{name}</span>}
-              </Link>
-            );
-          })}
-        </nav>
-        <main ref={mainRef} inert={isDrawerOpen || undefined} className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto pb-[env(safe-area-inset-bottom)]">
-          <Outlet />
-        </main>
-      </div>
+      <main ref={mainRef} className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto pb-[env(safe-area-inset-bottom)]">
+        <Outlet />
+      </main>
 
       {/* Partner Invite Modal */}
       {isInviteModalOpen && (
@@ -391,5 +329,6 @@ export default function AppLayout() {
         </div>
       )}
     </div>
+    </ActivityProvider>
   );
 }
