@@ -38,9 +38,9 @@ export default function CurrentBook() {
           <BookOpen className="w-8 h-8" />
         </div>
         <div className="space-y-2">
-          <h2 className="text-lg font-medium text-gray-900">현재 읽고 있는 책이 없습니다</h2>
+          <h2 className="text-lg font-medium text-gray-900">읽고 있는 책이 없습니다</h2>
           <p className="text-sm text-gray-400 max-w-sm mx-auto break-keep">
-            라이브러리에서 원하는 책을 선택하여 '현재 책으로 설정'하면 이곳에서 대화를 기록할 수 있습니다.
+            라이브러리에서 책을 고르고 ‘읽고 있는 책으로 설정’을 누르면 이곳에서 대화를 기록할 수 있습니다.
           </p>
         </div>
         <Link

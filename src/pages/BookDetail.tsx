@@ -83,7 +83,7 @@ export default function BookDetail() {
     const current = books.find(item => !item.deletedAt && item.status === 'reading');
     const prompt = current
       ? readingSwitchPrompt(current, book)
-      : '이 책을 현재 읽고 있는 책으로 설정하시겠습니까?';
+      : '이 책을 읽고 있는 책으로 설정하시겠습니까?';
     if (window.confirm(prompt)) {
       await runBookAction('current', () => setCurrentBook(book.id));
     }
@@ -154,7 +154,7 @@ export default function BookDetail() {
                 className="inline-flex items-center text-sm text-gray-500 hover:text-gray-900 transition-colors"
               >
                 <PlayCircle className="w-4 h-4 mr-1" />
-                현재 책으로 설정
+                읽고 있는 책으로 설정
               </button>
             )}
             <button 

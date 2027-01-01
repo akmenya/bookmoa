@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { input, nodes, textOf, uiHarness } from './uiHarness';
+import { control, input, nodes, textOf, uiHarness } from './uiHarness';
 
 async function fixture(t: import('node:test').TestContext, ownerId: string) {
   const h = await uiHarness('src/components/RecommendationComments.tsx');
@@ -17,6 +17,48 @@ async function fixture(t: import('node:test').TestContext, ownerId: string) {
   listener.callback(h.snapshot([]));
   return {h, render, field, change, send, listener};
 }
+
+test('only my comment can be hidden after confirmation, preserving the partner comment and draft', async t => {
+  const {h, render, field, change, listener} = await fixture(t, 'sungmo');
+  const createdAt = {toDate: () => new Date()};
+  const mine = {id:'a', authorId:'mina', text:'첫 댓글', createdAt};
+  const other = {id:'b', authorId:'sungmo', text:'두 번째 댓글', createdAt};
+  listener.callback(h.snapshot([mine, other]));
+  change('작성 중');
+  const click = (name:string) => control(render(), 'button', name).props.onClick();
+  const deleteButtons = () => nodes(render()).filter(n => n.type === 'button' && textOf(n) === '삭제');
+  assert.equal(deleteButtons().length, 1);
+  click('삭제');
+  click('취소');
+  assert.equal(h.f.writes.length, 0);
+  click('삭제');
+  const confirm = control(render(), 'button', '삭제 확인').props.onClick;
+  await Promise.all([confirm(), confirm()]);
+  assert.deepEqual(h.f.writes, [{kind:'update', ref:listener.ref.path+'/a', data:{hidden:true}}]);
+  listener.callback(h.snapshot([{...mine,hidden:true}, other]));
+  assert.equal(deleteButtons().length, 0);
+  assert.doesNotMatch(textOf(render()), /첫 댓글/);
+  assert.match(textOf(render()), /두 번째 댓글/);
+  assert.equal(textOf(nodes(render()).find(n => n.type === 'h2')), '댓글1');
+  assert.equal(field().value, '작성 중');
+});
+
+test('failed comment removal can be retried but a different account cannot confirm it', async t => {
+  const {h, render, listener} = await fixture(t, 'mina');
+  listener.callback(h.snapshot([{id:'a', authorId:'mina', text:'보존할 댓글', createdAt:{toDate:()=>new Date()}}]));
+  const click = (name:string) => control(render(), 'button', name).props.onClick();
+  click('삭제');
+  h.f.failWrite = true;
+  await click('삭제 확인');
+  assert.match(textOf(render()), /보존할 댓글.*삭제하지 못했어요/);
+  h.f.failWrite = false;
+  h.auth.currentUser.uid = 'sungmo';
+  await click('삭제 확인');
+  assert.equal(h.f.writes.length, 0);
+  h.auth.currentUser.uid = 'mina';
+  await click('삭제 확인');
+  assert.equal(h.f.writes.length, 1);
+});
 
 test('both people can join a partner recommendation, with independent author and thread IDs', async t => {
   const {h, render, field, change, send, listener} = await fixture(t, 'sungmo');

@@ -18,7 +18,7 @@ interface DataContextType {
   isLoading: boolean;
   addBook: (bookData: Partial<Book>) => Promise<void>;
   updateBook: (id: string, updates: Partial<Book>, expectedPeriod?: ReadingDates) => Promise<void>;
-  deleteBook: (id: string) => Promise<void>;
+  deleteBook: (id: string, expectedPeriod?: ReadingDates) => Promise<void>;
   restoreBook: (id: string) => Promise<void>;
   permanentlyDeleteBook: (id: string) => Promise<void>;
   setCurrentBook: (id: string) => Promise<void>;
@@ -102,7 +102,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
     }));
   };
 
-  const deleteBook = async (id: string) => updateBook(id, { deletedAt: new Date().toISOString() });
+  const deleteBook = async (id: string, expectedPeriod?: ReadingDates) =>
+    updateBook(id, { deletedAt: new Date().toISOString() }, expectedPeriod);
 
   const restoreBook = async (id: string) => {
     if (spaceId) await saveBookChange(spaceId, id, { kind: 'restore' });

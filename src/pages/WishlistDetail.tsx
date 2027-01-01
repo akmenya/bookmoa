@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { Link, useLocation, useNavigate, useNavigationType, useParams } from 'react-router-dom';
-import { ArrowLeft, BookOpen, PenLine } from 'lucide-react';
+import { ArrowLeft, BookOpen, PenLine, Trash2 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useData } from '@/contexts/DataContext';
 import { Jacket, Spine } from '@/components/shelf/ReadingShelf';
@@ -46,13 +46,14 @@ function FloatingBook({ book }: { book: Book }) {
 
 function Reasons({book, uid}: {book: Book; uid: string}) {
   const { spaceId, partner } = useAuth();
-  const { books, updateBook } = useData();
+  const { books, updateBook, deleteBook } = useData();
   const navigate = useNavigate();
   const { state } = useLocation();
   const mine = book.wishlistNotes?.[uid] ?? emptyNote;
   const theirs = partner && book.wishlistNotes?.[partner.uid];
   const [draft, setDraft] = useState<{base: WishlistNote; value: WishlistNote}>();
-  const [busy, setBusy] = useState<'save' | 'start'>();
+  const [busy, setBusy] = useState<'save' | 'start' | 'trash'>();
+  const [confirmTrash, setConfirmTrash] = useState(false);
   const editing = !!draft || (!mine.recommendation && !theirs?.recommendation);
   const [error, setError] = useState('');
   const pending = useRef(false);
@@ -61,6 +62,24 @@ function Reasons({book, uid}: {book: Book; uid: string}) {
   const dirty = !sameNote(mine, clean);
   const conflict = draft && !sameNote(mine, draft.base) && dirty;
   const current = books.find(b => !b.deletedAt && b.status === 'reading');
+  const canTrash = book.status === 'planned' && !book.completedAt;
+
+  async function moveToTrash() {
+    if (pending.current || !canTrash || !confirmTrash) return;
+    pending.current = true;
+    setBusy('trash');
+    setError('');
+    try {
+      await deleteBook(book.id, book);
+      navigate('/wishlist', { replace: true });
+    } catch {
+      setError('휴지통으로 옮기지 못했어요. 책의 상태를 확인하고 다시 시도해 주세요.');
+    } finally {
+      setConfirmTrash(false);
+      setBusy(undefined);
+      pending.current = false;
+    }
+  }
 
   async function submit(start: boolean) {
     if (pending.current || conflict || (dirty && !clean.recommendation)) return;
@@ -81,7 +100,7 @@ function Reasons({book, uid}: {book: Book; uid: string}) {
         navigate('/current');
       }
     } catch {
-      setError(savingNotes ? '저장하지 못했어요. 입력한 내용은 그대로 남아 있어요.' : '읽기 상태를 변경하지 못했어요. 현재 책을 확인해 주세요.');
+      setError(savingNotes ? '저장하지 못했어요. 입력한 내용은 그대로 남아 있어요.' : '읽기 상태를 변경하지 못했어요. 읽고 있는 책을 확인해 주세요.');
     } finally {
       setBusy(undefined);
       pending.current = false;
@@ -104,11 +123,27 @@ function Reasons({book, uid}: {book: Book; uid: string}) {
         }}>
         <ArrowLeft size={17}/>읽고 싶은 책
       </Link>
-      {book.status === 'planned' && <button disabled={!!busy || !!conflict || (dirty && !clean.recommendation)} onClick={() => submit(true)}
-        className="inline-flex items-center gap-2 rounded-full bg-stone-100 px-4 py-2 text-gray-900 hover:bg-stone-200 disabled:opacity-50">
-        <BookOpen size={16}/>{busy === 'start' ? '여는 중…' : dirty ? '저장하고 읽기 시작' : '읽기 시작'}
-      </button>}
+      {book.status === 'planned' && <div className="flex items-center gap-1 sm:gap-2">
+        {canTrash && <button type="button" disabled={!!busy} aria-label="책 삭제" title="휴지통으로 이동"
+          aria-expanded={confirmTrash} onClick={() => setConfirmTrash(!confirmTrash)}
+          className="grid size-10 place-items-center rounded-full hover:bg-stone-100 hover:text-red-700">
+          <Trash2 size={17}/>
+        </button>}
+        <button disabled={!!busy || confirmTrash || !!conflict || (dirty && !clean.recommendation)} onClick={() => submit(true)}
+          className="inline-flex items-center gap-2 rounded-full bg-stone-100 px-3 py-2 text-gray-900 hover:bg-stone-200 disabled:opacity-50 sm:px-4">
+          <BookOpen className="hidden sm:block" size={16}/>{busy === 'start' ? '여는 중…' : dirty ? '저장하고 읽기 시작' : '읽기 시작'}
+        </button>
+      </div>}
     </div>
+    {canTrash && confirmTrash && <div className="mt-3 rounded-xl bg-stone-50 px-4 py-3 text-sm leading-6">
+      <p className="font-semibold">이 책을 휴지통으로 옮길까요?</p>
+      <p className="text-slate-600">두 사람의 책장, 홈, 라이브러리에서 사라져요. 휴지통에서 복원하면 추천 글과 댓글도 다시 보여요.</p>
+      {dirty && <p className="text-amber-800">저장하지 않은 추천 글은 사라져요.</p>}
+      <div className="mt-2 flex justify-end gap-4">
+        <button type="button" disabled={!!busy} onClick={() => setConfirmTrash(false)} className="py-1">취소</button>
+        <button type="button" disabled={!!busy} onClick={moveToTrash} className="py-1 font-semibold text-red-700">휴지통으로 이동</button>
+      </div>
+    </div>}
     <FloatingBook book={book} />
     <div className="wish-content">
       <div className="text-center">
@@ -120,7 +155,7 @@ function Reasons({book, uid}: {book: Book; uid: string}) {
       {theirs?.recommendation && <section className="mt-8" key={theirs.threadId ?? partner.uid}>
         <p className="text-center text-sm font-medium text-slate-500">{partner.nickname || partner.displayName}님의 추천</p>
         <p className="mt-2 whitespace-pre-wrap text-center text-base leading-7">{theirs.recommendation}</p>
-        <RecommendationComments book={book} ownerId={partner.uid} threadId={theirs.threadId ?? partner.uid}/>
+        <RecommendationComments book={book} ownerId={partner.uid} threadId={theirs.threadId ?? partner.uid} disabled={!!busy}/>
       </section>}
       <section className="mt-8">
         {editing ? <form onSubmit={event => { event.preventDefault(); void submit(false); }}>

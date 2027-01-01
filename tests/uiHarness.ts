@@ -73,7 +73,7 @@ export const auth = {currentUser:{uid:'mina',getIdToken:async()=>'test-token'}};
 export const signInWithPopup = async () => {f.popupCalls++; return {user:auth.currentUser};};
 export const signOut = async () => {auth.currentUser=null; await f.authChanged(null);};
 export const onAuthStateChanged = (_, callback) => { f.authChanged = callback; return () => {}; };
-export const doc = (_, ...parts) => parts.join('/'); export const collection = doc;
+export const doc = (parent, ...parts) => (typeof parent === 'string' ? [parent,...parts] : parts).join('/'); export const collection = doc;
 export const deleteField = () => ({__delete:true});
 export const where = (field,op,value) => ({field,op,value});
 export const query = (path,...filters) => ({path,filters});

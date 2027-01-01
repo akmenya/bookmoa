@@ -72,6 +72,11 @@ service cloud.firestore {
           allow read: if isSpaceMember(spaceId) && activeRecommendation();
           allow create: if isSpaceMember(spaceId) && activeRecommendation()
             && validComment(request.resource.data);
+          allow update: if isSpaceMember(spaceId) && activeRecommendation()
+            && resource.data.authorId == request.auth.uid
+            && resource.data.get('hidden', false) == false
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hidden'])
+            && request.resource.data.hidden == true;
         }
       }
 
