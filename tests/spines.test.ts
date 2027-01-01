@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { findSpine, isSpineJpeg, serveSpine } from '../server/bookSpine';
 import { isbn13 } from '../src/lib/isbn';
+import { spineQuery } from '../src/lib/spineQuery';
 import { bindingFor, bookcaseRows } from '../src/lib/readingShelf';
 
 const isbn = '9791139706697';
@@ -84,6 +85,96 @@ test('lookup route rejects unauthenticated and malformed calls',async()=>{
     await serveSpine({method, url:'/api/spine?isbn='+code, headers:{}} as any,res as any,'local');
     assert.equal(status,expected);
   }
+});
+
+test('title lookup requires both fields, authentication and bounded inputs',async()=>{
+  const valid = {title:'소년이 온다', author:'한강'};
+  assert.equal(spineQuery(isbn,valid),'isbn='+isbn);
+  assert.equal(spineQuery('',{...valid,author:'저자 미상'}),'');
+  for(const [query,expected] of [
+    ['title=book',400],['author=writer',400],['title=book&author=%20',400],
+    ['title=book&author='+'a'.repeat(121),400],['title=book&author=writer&isbn=invalid',400],
+    [spineQuery('',valid),401],
+  ] as const){
+    let status=0;
+    const res={setHeader(){},writeHead(value:number){status=value;return this;},end(){}};
+    await serveSpine({method:'GET',url:'/api/spine?'+query,headers:{}} as any,res as any,'local');
+    assert.equal(status,expected);
+  }
+});
+
+test('Aladin matches a single result by title, writer and optional publisher without mixing editions',async t=>{
+  const old=globalThis.fetch;
+  t.after(()=>{globalThis.fetch=old});
+  const entry=(id:number,title:string,author:string,publisher:string)=>
+    '<div class="ss_book_box" itemId="'+id+'"><a class="bo3">'+title+'</a>'+
+    '<li><a href="?AuthorSearch=1">'+author+'</a> (지은이), <a href="?AuthorSearch=2">번역자</a> (옮긴이) | '+
+    '<a href="?PublisherSearch=3">'+publisher+'</a></li></div>';
+  const results=entry(1,'제목 세트','작가','출판사')+entry(2,'제목','다른 작가','출판사')+
+    entry(3,'제목','작가','다른출판사')+entry(298726053,'제 목','작가','출판사');
+  const paths:string[]=[];
+  globalThis.fetch=async url=>{
+    const path=String(url);
+    paths.push(path);
+    if(path.includes('wsearchresult'))return html(results);
+    if(path.includes('wproduct'))return html(aladin);
+    if(path.includes('wbookspine_down'))return image(jpeg);
+    return html('');
+  };
+  const book={title:'제목',author:'작가',publisher:'출판사'};
+  assert.deepEqual(await findSpine(book),jpeg);
+  assert.equal(new URL(paths[0]).searchParams.get('SearchWord'),'제목 작가');
+  assert.ok(paths[1].endsWith('ItemId=298726053'));
+  paths.length=0;
+  assert.equal(await findSpine({...book,author:'번역자'}),null);
+  assert.equal(await findSpine({...book,publisher:'없는 출판사'}),null);
+  assert.ok(!paths.some(url=>url.includes('wproduct')));
+});
+
+test('YES24 fallback encodes special characters and checks the author role',async t=>{
+  const old=globalThis.fetch;
+  t.after(()=>{globalThis.fetch=old});
+  const paths:string[]=[];
+  globalThis.fetch=async url=>{
+    const path=String(url);
+    paths.push(path);
+    if(path.includes('aladin.co.kr'))throw new Error('offline');
+    if(path.includes('image.yes24.com'))return image(jpeg);
+    return html('<li data-goods-no="345"><a class="gd_name">A &amp; B</a>'+
+      '<span class="authPub info_auth"><a>작가</a> 저/<a>번역자</a> 역</span>'+
+      '<span class="authPub info_pub"><a>알에이치코리아(RHK)</a></span></li>');
+  };
+  const book={title:'A & B',author:'작가',publisher:'RHK'};
+  assert.deepEqual(await findSpine(book),jpeg);
+  assert.equal(new URL(paths[1]).searchParams.get('query'),'A & B 작가');
+  assert.equal(paths[2],'https://image.yes24.com/goods/345/SIDE/XL');
+  assert.equal(await findSpine({...book,author:'번역자'}),null);
+  assert.equal(await findSpine({...book,title:'A'}),null);
+});
+
+test('existing books without ISBN request only title, author and publisher and never reuse a different author’s photo',async t=>{
+  const h=await uiHarness('src/components/shelf/Spine.tsx','Spine');
+  const old=globalThis.fetch;
+  t.after(async()=>{globalThis.fetch=old;h.unmount();await h.cleanup()});
+  const book={id:'private',title:' A & B ',author:'작가 지음',publisher:'출판사',notes:'private'};
+  const render=()=>h.render(h.Component,{book,measure:()=>{}});
+  const paths:string[]=[];
+  globalThis.fetch=async url=>{
+    paths.push(String(url));
+    return paths.length===1 ? image(jpeg) : new Response(null,{status:204});
+  };
+  render().props.ref.current={};
+  h.flushEffects();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(paths[0],'/api/spine?'+new URLSearchParams({title:'A & B',author:'작가',publisher:'출판사'}));
+  assert.ok(nodes(render()).some(n=>n.type==='img'));
+  book.author='다른 작가';
+  assert.ok(!nodes(render()).some(n=>n.type==='img'));
+  h.flushEffects();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(paths.length,2);
+  assert.ok(!nodes(render()).some(n=>n.type==='img'));
+  assert.ok(textOf(render()).includes('A & B'));
 });
 
 test('both shelves use the measured proportion of a newly loaded spine',()=>{
