@@ -4,7 +4,8 @@ import { Link, useLocation, useNavigate, useNavigationType, useParams } from 're
 import { ArrowLeft, BookOpen, PenLine, Trash2 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useData } from '@/contexts/DataContext';
-import { Jacket, Spine } from '@/components/shelf/ReadingShelf';
+import { Jacket } from '@/components/shelf/ReadingShelf';
+import { Spine, useSpineRatios } from '@/components/shelf/Spine';
 import RecommendationComments from '@/components/RecommendationComments';
 import { bindingFor } from '@/lib/readingShelf';
 import { readingSwitchPrompt } from '@/lib/readingPeriod';
@@ -13,7 +14,8 @@ import type { Book, WishlistNote } from '@/types';
 import './WishlistDetail.css';
 
 function FloatingBook({ book }: { book: Book }) {
-  const binding = bindingFor(book);
+  const {ratios,measure} = useSpineRatios();
+  const binding = bindingFor(book, ratios[book.id]);
   const volume = useRef<HTMLDivElement>(null);
   const { state } = useLocation();
   const navigation = useNavigationType();
@@ -41,7 +43,7 @@ function FloatingBook({ book }: { book: Book }) {
     '--cover': binding.aspect + 'em', '--thickness': binding.shelfWidth / binding.height + 'em',
   } as CSSProperties}>
     <span className="shelf-face"><Jacket book={book} binding={binding} /></span>
-    <Spine book={book} />
+    <Spine book={book} measure={measure} />
   </div>;
 }
 

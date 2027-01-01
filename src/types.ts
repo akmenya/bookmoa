@@ -46,6 +46,7 @@ export type Book = {
   isbn?: string;
   googleBooksId?: string;
   coverImage?: string;
+  spineImage?: string;
   publisher?: string;
   publishedDate?: string;
   description?: string;

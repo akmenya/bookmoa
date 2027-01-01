@@ -1,4 +1,5 @@
-import { scans } from './bookScans';
+import { isbn13 } from './isbn';
+import { scans, spineOnly } from './bookScans';
 import type { Book } from '../types';
 import { getSavedQuotes } from './bookQuotes';
 
@@ -54,18 +55,36 @@ const palette: Binding[] = [
   ['#953531', '#fffcf5', '#d4ad66', 19.1, 2.8], ['#34594c', '#f8f3e3', '#e9c998', 20.5, 3],
   ['#f9f9f6', '#142738', '#375f9a', 20, 2.7],
 ];
-export function bindingFor(book: Book) {
+function shelfIsbn(book: Book) {
+  if (book.isbn?.trim()) return isbn13(book.isbn) || book.isbn.replace(/\D/g, '');
+  const coverIsbn = book.coverImage?.match(/^https:\/\/contents\.kyobobook\.co\.kr\/(?:[^/]+\/)*pdt\/(\d{13})\.jpg(?:[?#]|$)/i)?.[1];
+  if (coverIsbn) return coverIsbn;
+  // Older direct entries can lack an ISBN. Do not match another publisher or a namesake novel.
+  const title = book.title.replace(/\s/g, '');
+  const publisher = book.publisher?.replace(/\s/g, '');
+  const author = book.author?.replace(/\s/g, '').replace(/^저자미상$/, '') || '';
+  if (title === '초판본데미안' && publisher === '더스토리' && (!author || /헤세|hesse/i.test(author))) return '9791159031076';
+  if (title === '정의란무엇인가' && publisher === '김영사' && (!author || /샌델|sandel/i.test(author))) return '9788934939603';
+  if (title === '종의기원' && publisher === '사이언스북스' && (!author || /다윈|darwin/i.test(author))) return '9791189198862';
+  if (title === '벤저민프랭클린자서전' && publisher === '현대지성' && (!author || /프랭클린|franklin/i.test(author))) return '9791139706697';
+  return '';
+}
+
+export function bindingFor(book: Book, measuredRatio?: number) {
   const hash = Array.from(book.title).reduce((n, ch) => n + ch.charCodeAt(0), 0);
-  const isbn = book.isbn?.replace(/\D/g, '') ?? '';
+  const isbn = shelfIsbn(book);
   const [paper, ink, accent, height, fallbackWidth] = bindings[isbn] ?? palette[hash % palette.length];
   const scan = scans[isbn];
   const url = scan && 'https://image.yes24.com/goods/' + scan[0];
+  const side = scan?.[2] ?? spineOnly[isbn];
+  const thickness = measuredRatio ? height * measuredRatio : !side ? fallbackWidth : typeof side === 'number'
+    ? height * side / 1200 : height * side.width / side.height;
   return {
-    paper, ink, accent, height, hasCoverAccent: Boolean(bindings[isbn]),
-    thickness: scan ? height * scan[2] / 1200 : fallbackWidth,
-    shelfWidth: scan ? Math.max(1.7, height * scan[2] / 1200) : fallbackWidth,
+    isbn, paper, ink, accent, height, hasCoverAccent: Boolean(bindings[isbn]),
+    thickness,
+    shelfWidth: Math.max(1.7, thickness),
     aspect: scan ? scan[1] / 1200 : 2 / 3,
-    spine: url && url + '/SIDE/XL',
+    spine: typeof side === 'object' ? side.url : url && url + '/SIDE/XL',
     front: url && url + '/XL',
   };
 }
@@ -77,12 +96,12 @@ export function wishlistShelf(books: Book[]): Volume[] {
 }
 
 // All measurements here and in WoodenBookcase are in shelf ems.
-export function bookcaseRows(volumes: Volume[], width: number) {
+export function bookcaseRows(volumes: Volume[], width: number, ratios: Record<string, number> = {}) {
   const gap = 0.15;
   const newRow = () => ({used: 0, books: [] as {book: Book; width: number; binding: ReturnType<typeof bindingFor>}[]});
   const rows = [newRow()];
   for (const {book} of volumes) {
-    const binding = bindingFor(book);
+    const binding = bindingFor(book, ratios[book.id]);
     const size = binding.shelfWidth;
     let row = rows[rows.length - 1];
     if (row.books.length && row.used + gap + size > width) {

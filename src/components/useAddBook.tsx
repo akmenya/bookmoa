@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { useData } from '@/contexts/DataContext';
 import { Search, X, Loader2, BookPlus, PenLine } from 'lucide-react';
 import { searchBooks, POPULAR_BOOKS_DB } from '@/lib/googleBooks';
+import { isbn13 } from '@/lib/isbn';
 import { BookCover } from '@/components/common/BookCover';
 import type { Book } from '@/types';
 
@@ -26,6 +27,7 @@ export function useAddBook(excludeSuggestions: Book[] = []) {
   const [manualAuthor, setManualAuthor] = useState('');
   const [manualIsbn, setManualIsbn] = useState('');
   const [manualPublisher, setManualPublisher] = useState('');
+  const [manualSpineUrl, setManualSpineUrl] = useState('');
   const [manualCoverUrl, setManualCoverUrl] = useState('');
 
   // Initial load suggestions when opening modal
@@ -84,7 +86,16 @@ export function useAddBook(excludeSuggestions: Book[] = []) {
     e.preventDefault();
     if (!manualTitle.trim()) return;
 
-    const cleanIsbn = manualIsbn.replace(/[^0-9X]/gi, '').trim();
+    const cleanIsbn = isbn13(manualIsbn);
+    if (manualIsbn.trim() && !cleanIsbn) {
+      setAddError('ISBN을 확인하거나 비워 주세요. 10자리와 13자리 모두 가능해요.');
+      return;
+    }
+    const spineImage = manualSpineUrl.trim();
+    if (spineImage && !/^https:\/\//i.test(spineImage)) {
+      setAddError('책등 사진은 https 주소를 입력해 주세요.');
+      return;
+    }
     const coverImage = manualCoverUrl.trim() || (cleanIsbn ? `https://contents.kyobobook.co.kr/sih/fit-in/458x0/pdt/${cleanIsbn}.jpg` : undefined);
 
     await saveNewBook({
@@ -93,6 +104,7 @@ export function useAddBook(excludeSuggestions: Book[] = []) {
       isbn: cleanIsbn || undefined,
       publisher: manualPublisher.trim() || undefined,
       status: 'planned',
+      spineImage: spineImage || undefined,
       coverImage: coverImage
     });
   };
@@ -106,6 +118,7 @@ export function useAddBook(excludeSuggestions: Book[] = []) {
     setManualIsbn('');
     setManualPublisher('');
     setManualCoverUrl('');
+    setManualSpineUrl('');
     setAddMode('search');
   };
 
@@ -266,8 +279,8 @@ export function useAddBook(excludeSuggestions: Book[] = []) {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
-                  <label className="text-xs font-medium text-gray-700">ISBN (13자리 숫자)</label>
-                  <span className="text-[10px] text-emerald-600 font-medium">표지 자동 연결</span>
+                  <label className="text-xs font-medium text-gray-700">ISBN (10자리 또는 13자리)</label>
+                  <span className="text-[10px] text-emerald-600 font-medium">표지·책등 자동 조회</span>
                 </div>
                 <input
                   type="text"
@@ -298,9 +311,13 @@ export function useAddBook(excludeSuggestions: Book[] = []) {
                 onChange={e => setManualCoverUrl(e.target.value)}
                 className="w-full px-3 py-2 border border-gray-200 rounded-lg text-xs focus:outline-none focus:border-gray-900 font-mono text-gray-600"
               />
-              <p className="text-[11px] text-gray-400 leading-relaxed pt-0.5">
-                💡 서점(교보문고, Yes24, 알라딘 등)의 13자리 <strong>ISBN</strong>을 입력하시거나 <strong>이미지 링크</strong>를 붙여넣으시면 실물 표지가 즉시 등록됩니다.
-              </p>
+              <label className="block pt-2 text-xs font-medium text-gray-700">
+                책등 이미지 URL (선택)
+                <input type="url" placeholder="https://... 세로로 긴 책등 사진 주소"
+                  value={manualSpineUrl} onChange={e => setManualSpineUrl(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 font-mono text-xs font-normal text-gray-600 focus:border-gray-900"/>
+              </label>
+              <p className="pt-1 text-xs text-gray-500">ISBN으로 책등 사진을 찾고, 사진이 없으면 제목을 표시해요.</p>
             </div>
 
             <div className="pt-3 flex justify-end gap-3 border-t border-gray-100">
