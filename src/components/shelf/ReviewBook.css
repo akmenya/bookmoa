@@ -1,0 +1,162 @@
+.review-book {
+  margin:auto;
+  padding:0;
+  border:0;
+  width:min(830px, 93vw, 118dvh);
+  max-width:none;
+  max-height:none;
+  overflow:visible;
+  background:transparent;
+  color:#202a3c;
+  text-align:center;
+}
+.review-book::backdrop { background:rgba(244,242,238,.88); backdrop-filter:blur(12px) }
+.review-book-inner { perspective:1800px }
+.review-book-title, .review-book-nav {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  position:relative;
+  gap:8px;
+  font-size:14px;
+  min-height:42px;
+}
+.review-book-title { margin-bottom:20px; padding-inline:42px }
+.review-book-title h2 { font-size:18px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.review-book button { display:grid; place-items:center; width:40px; height:40px; border-radius:50%; cursor:pointer }
+.review-book-title button { position:absolute; right:0 }
+.review-book button:hover:enabled { background:#1b284b0c }
+.review-book button:disabled { opacity:.25; cursor:default }
+.review-spread {
+  position:relative;
+  display:flex;
+  height:clamp(330px,min(58vw,60dvh),500px);
+  perspective:1800px;
+  transform-origin:75% 50%;
+  filter:drop-shadow(0 20px 17px #44322525) drop-shadow(0 4px 3px #31291f22);
+}
+.review-cover {
+  position:absolute;
+  inset:0 0 0 50%;
+  z-index:2;
+  border-radius:2px 7px 7px 2px;
+  overflow:hidden;
+  background:#fff;
+  transform-origin:left;
+  backface-visibility:hidden;
+  pointer-events:none;
+  animation:open-review-cover .64s .16s cubic-bezier(.4,.06,.24,1) both;
+}
+.review-cover img { width:100%; height:100%; object-fit:fill }
+.review-leaf {
+  --edge: to left;
+  position:relative;
+  display:grid;
+  width:50%;
+  min-width:0;
+  grid-template-rows:auto auto minmax(0,1fr) 46px;
+  grid-template-columns:minmax(0,1fr);
+  padding:clamp(20px,4vw,42px) clamp(18px,4vw,48px) 22px;
+  border-radius:3% 0 0 1%;
+  background:linear-gradient(var(--edge), #1e293b24, #1e293b08 5%, transparent 14%), #fff;
+  box-shadow:0 2px #d7d9dd,0 4px #fff,0 5px #ced0d4,0 7px #fff,0 9px #475569;
+}
+.review-leaf:nth-of-type(1) {
+  transform-origin:right;
+  animation:open-review-leaf .64s .16s cubic-bezier(.4,.06,.24,1) both;
+  backface-visibility:hidden;
+}
+.review-leaf:nth-of-type(2) { --edge:to right; border-radius:0 3% 1% 0 }
+.review-leaf:nth-of-type(2)::before {
+  content:'';
+  position:absolute;
+  top:-1px;
+  right:11%;
+  width:clamp(10px,2vw,17px);
+  height:12%;
+  background:linear-gradient(90deg,#883733,#b7524a 40%,#92362f);
+  clip-path:polygon(0 0,100% 0,100% 100%,50% 80%,0 100%);
+}
+.review-leaf h3 { font-weight:700; font-size:16px; color:#303b4c }
+.review-stars {
+  --size:clamp(23px, 5.8vw, 36px);
+  display:flex;
+  justify-content:center;
+  margin:clamp(18px, 6dvh, 54px) auto clamp(10px, 3dvh, 28px);
+}
+.review-star { width:var(--size); height:var(--size); position:relative; display:flex }
+.review-star svg {
+  position:absolute; inset:0; color:#dce1e8;
+  width:var(--size); height:var(--size); padding:8%;
+  stroke-width:1.4; fill:currentColor; pointer-events:none;
+}
+.review-star svg.review-star-fill { color:#edab2a }
+.review-book .review-star button { position:relative; width:50%; height:100%; border-radius:3px }
+.review-book .review-star button:hover:enabled { background:none }
+.review-leaf-text {
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  padding:4px 0;
+  font:clamp(16px,1.85vw,22px)/1.8 'AppleMyungjo','Batang',serif;
+  letter-spacing:-.03em;
+  word-break:keep-all;
+  overflow-wrap:anywhere;
+  text-wrap:balance;
+  color:#263247;
+}
+.review-leaf-text textarea {
+  display:block; resize:none; width:100%; padding:0 3px;
+  font:inherit; letter-spacing:inherit; text-align:center; word-break:keep-all;
+  background:transparent; border:0; outline:none;
+  field-sizing:content; min-height:3.6em;
+  background-image:repeating-linear-gradient(transparent 0 calc(1.8em - 1px), #e5e9ee calc(1.8em - 1px) 1.8em);
+}
+.review-leaf-text textarea:focus {
+  background-image:repeating-linear-gradient(transparent 0 calc(1.8em - 1px), #aebaca calc(1.8em - 1px) 1.8em);
+}
+.review-leaf-text textarea::placeholder, .review-leaf-empty {
+  font-family:var(--font-sans); font-size:14px; color:#788395;
+}
+.review-leaf small { font:12px/1.4 var(--font-sans); color:#748095 }
+.review-actions {
+  display:flex; justify-content:center; align-items:center; gap:6px;
+  align-self:end; flex-wrap:wrap; font-size:13px; color:#64748b;
+}
+.review-leaf:has([role=alert]) { grid-template-rows:auto auto minmax(0,1fr) auto }
+.review-actions [role=alert], .review-actions .over-limit { color:#b42318 }
+.review-actions [role=alert] { width:100%; font-size:12px }
+.review-actions button { display:flex; width:auto; height:32px; padding:0 10px; border-radius:16px; gap:5px }
+.review-actions button.review-save { background:#28344b; color:white; padding:0 16px }
+.review-actions button.review-save:hover:enabled { background:#172033 }
+.review-book-nav { margin:30px auto 6px; font-weight:700 }
+.review-book-nav div { min-width:158px }
+.review-book-nav time { margin-left:12px; font-size:12px; color:#6b7280; font-weight:400 }
+.review-book-link { display:inline-block; padding:6px; font-size:13px; color:#535c67; text-decoration:underline; text-underline-offset:5px }
+@keyframes open-review-cover { from {transform:rotateY(0deg)} to {transform:rotateY(-180deg)} }
+@keyframes open-review-leaf { from {transform:rotateY(180deg)} to {transform:rotateY(0deg)} }
+@media (max-width:560px) {
+  .review-book { width:95vw }
+  .review-leaf { padding:24px 12px 14px }
+  .review-actions { gap:2px; font-size:12px }
+  .review-actions button, .review-actions button.review-save { padding:0 6px }
+  .review-leaf small { font-size:10px }
+  .review-spread { height:min(52dvh,410px) }
+  .review-leaf-text { font-size:15px }
+  .review-leaf-empty, .review-leaf-text textarea::placeholder { font-size:12px }
+  .review-book-title h2 { font-size:16px }
+}
+@media (max-height:580px) {
+  .review-book { width:min(94vw,650px) }
+  .review-spread { height:calc(100dvh - 164px) }
+  .review-leaf { padding:10px 18px }
+  .review-book-nav { margin:12px auto 0 }
+  .review-book-title { margin-bottom:6px }
+  .review-leaf-text { padding:5px 0; font-size:15px }
+  .review-stars { margin:4px auto; --size:24px }
+  .review-leaf { grid-template-rows:auto auto minmax(0,1fr) 34px }
+}
+@media (prefers-reduced-motion:reduce) {
+  .review-cover { display:none }
+  .review-leaf:nth-of-type(1) { animation:none }
+}
