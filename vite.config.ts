@@ -118,7 +118,7 @@ function localApiPlugin(apiKey: string | undefined, model: string | undefined, p
             }
             const publicError = toPublicOpenAIError(error);
             res.statusCode = publicError.status;
-            res.end(JSON.stringify({ error: publicError.message }));
+            res.end(JSON.stringify({ code: publicError.code, error: publicError.message }));
           }
         });
       });

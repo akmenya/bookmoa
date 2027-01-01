@@ -9,6 +9,7 @@ import { koreaDay } from '@/lib/readingCalendar';
 import { discussionThought, type StoredBookDiscussion, orderedRounds, reviewError, type BookReview, type DiscussionChange, type ReviewDraft } from '@/lib/discussions';
 
 import { sourceRounds, sourceVersion, summaryInput } from '@/lib/reviewSummary';
+import { SummaryRequestError } from '@/lib/summaryErrors';
 import { previewSummary, requestReviewSummary } from '@/lib/requestReviewSummary';
 
 type SummaryWrite = Extract<DiscussionChange, {kind:'reviewSummary'}>;
@@ -142,7 +143,8 @@ export function BookReviews({ book, reviews = [], previous = null, persist }: Pr
       } else if (change) {
         report({retry:change, message:'요약은 완성됐지만 저장하지 못했어요. 이 화면에서 다시 저장하면 AI를 다시 호출하지 않아요.'});
       } else {
-        report({message:'요약을 만들지 못했어요. 기존 기록은 그대로예요. 다시 시도해 주세요.'});
+        const detail = reason instanceof SummaryRequestError ? reason.message : '잠시 후 다시 시도해 주세요.';
+        report({message:'요약을 만들지 못했어요. ' + detail + ' 기존 기록은 그대로예요.'});
       }
     } finally {
       setSummarizing('');

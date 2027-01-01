@@ -1,3 +1,4 @@
+import { readingModel } from './aiModel.js';
 import OpenAI from 'openai';
 import type { Response } from 'openai/resources/responses/responses';
 import type { BookQuote } from '../src/types.js';
@@ -118,7 +119,7 @@ export async function findBookQuotes(input: { title?: unknown; author?: unknown;
     const client = new OpenAI({ apiKey, timeout: 45_000, maxRetries: 0 });
     // The installed SDK predates web_search. Use its typed HTTP transport for the current API tool.
     const response = await client.post<Response>('/responses', { body: {
-      model: config.model || process.env.OPENAI_QUOTE_MODEL || 'gpt-5-mini',
+      model: readingModel(config.model, process.env.OPENAI_QUOTE_MODEL),
       store: false,
       tools: [{ type: 'web_search', filters: { allowed_domains: SOURCE_DOMAINS } }],
       include: ['web_search_call.action.sources'],

@@ -178,3 +178,150 @@ test('retrying a failed summary write reuses the generated result until its sour
   assert.equal(generations,3);
   assert.equal(attempts,4);
 });
+
+test('provider failures have safe distinct codes and never send a second paid request',async t=>{
+  const original = globalThis.fetch;
+  t.after(()=>{globalThis.fetch=original;});
+  const {toPublicOpenAIError}=await import('../server/openai');
+  const request={mode:'round',title:'책',author:'작가',rounds:summaryInput([initial.reviews[0]])};
+  const cases = [
+    [401,'invalid_api_key',503,'CONFIG'],
+    [404,'model_not_found',503,'MODEL'],
+    [429,'insufficient_quota',503,'QUOTA'],
+    [429,'rate_limit_exceeded',429,'RATE_LIMIT'],
+    [400,'context_length_exceeded',413,'TOO_LONG'],
+    [504,'server_error',504,'TIMEOUT'],
+    [500,'server_error',502,'UNAVAILABLE'],
+  ] as const;
+  for(const [status,code,expected,reason] of cases){
+    let count=0;
+    globalThis.fetch=async()=>{
+      count++;
+      return Response.json({error:{code,message:'PRIVATE upstream OPENAI_API_KEY and input'}},{status});
+    };
+    await assert.rejects(summarizeReviews(request,{apiKey:'test-placeholder'}),error=>{
+      const failure=toPublicOpenAIError(error);
+      assert.equal(failure.status,expected);
+      assert.equal(failure.code,reason);
+      assert.doesNotMatch(JSON.stringify(failure),/PRIVATE|OPENAI_API_KEY/);
+      return true;
+    });
+    assert.equal(count,1);
+  }
+});
+
+test('truncated, refused or malformed AI responses cannot replace a summary',async t=>{
+  const original=globalThis.fetch;
+  t.after(()=>{globalThis.fetch=original;});
+  const {toPublicOpenAIError}=await import('../server/openai');
+  const request={mode:'round',title:'책',author:'작가',rounds:summaryInput([initial.reviews[0]])};
+  const config={apiKey:' "test-placeholder" ',model:' "gpt-5-mini"\n'};
+  for(const [status,part,expected] of [
+    ['incomplete',{type:'output_text',text:JSON.stringify(text)},'INCOMPLETE'],
+    ['completed',{type:'refusal',refusal:'PRIVATE'},'REFUSED'],
+    ['completed',{type:'output_text',text:'{broken'},'INVALID_RESULT'],
+  ] as const){
+    globalThis.fetch=async(_,opts)=>{
+      const body=JSON.parse(String(opts?.body));
+      assert.equal(new Headers(opts?.headers).get('Authorization'),'Bearer test-placeholder');
+      assert.equal(body.model,'gpt-5.4-nano');
+      assert.deepEqual(body.reasoning,{effort:'low'});
+      return Response.json({object:'response',status,output:[{type:'message',role:'assistant',content:[part]}]});
+    };
+    await assert.rejects(summarizeReviews(request,config),error=>toPublicOpenAIError(error).code===expected);
+  }
+});
+
+test('only Firebase expiry refreshes once, and a stale account stops the retry',async t=>{
+  const h=await uiHarness('src/components/BookReviews.tsx','BookReviews');
+  t.after(h.cleanup);
+  const old=globalThis.fetch;
+  t.after(()=>{globalThis.fetch=old;});
+  let previous:StoredBookDiscussion=initial;
+  const refreshes:boolean[]=[];
+  const tokens:string[]=[];
+  let switched=false;
+  h.auth.currentUser.getIdToken=async(refresh:boolean)=>{
+    refreshes.push(refresh);
+    if(switched && refresh) h.auth.currentUser={uid:'other'};
+    return refresh?'fresh':'old';
+  };
+  globalThis.fetch=async(_,opts)=>{
+    const token=new Headers(opts?.headers).get('Authorization')!;
+    tokens.push(token);
+    return token==='Bearer old'?new Response('',{status:401}):Response.json({summary:text});
+  };
+  const render=()=>h.render(h.Component,{book:{id:'book',title:'책',author:'작가'},previous,reviews:previous.reviews,
+    persist:async(change:DiscussionChange)=>{previous=write(previous,change);}});
+  await control(render(),'button','이번 회차 요약').props.onClick();
+  assert.deepEqual(tokens,['Bearer old','Bearer fresh']);
+  assert.deepEqual(refreshes,[false,true]);
+  assert.equal(previous.reviewSummaries!['2'].overview,text.overview);
+  switched=true;
+  await control(render(),'button','전체 토론 요약').props.onClick();
+  assert.match(textOf(render()),/계정이 바뀌었어요/);
+  assert.equal(tokens.length,3);
+  assert.equal(previous.reviewSummaries!.final,undefined);
+});
+
+test('round, book and personal failures keep notes intact and never display untrusted error bodies',async t=>{
+  const h=await uiHarness('src/components/BookReviews.tsx','BookReviews');
+  t.after(h.cleanup);
+  const old=globalThis.fetch;
+  t.after(()=>{globalThis.fetch=old;});
+  const previous=write(initial,action('2'));
+  let saves=0;
+  const render=()=>h.render(h.Component,{book:{id:'book',title:'책',author:'작가'},previous,reviews:previous.reviews,persist:async()=>{saves++;}});
+  globalThis.fetch=async()=>Response.json({code:'QUOTA',error:'PRIVATE'},{status:503});
+  await control(render(),'button','이번 회차 다시 요약').props.onClick();
+  assert.match(textOf(render()),/사용 한도/);
+  assert.match(textOf(render()),/두 관점/);
+  await control(render(),'button','한 줄 평 만들기').props.onClick();
+  assert.match(textOf(render()),/한 줄 평을 만들지 못했어요. AI 사용 한도/);
+  globalThis.fetch=async()=>new Response('PRIVATE gateway',{status:504});
+  await control(render(),'button','전체 토론 요약').props.onClick();
+  assert.match(textOf(render()),/응답 시간이/);
+  globalThis.fetch=async()=>Response.json({summary:{overview:'잘못된 응답'}});
+  await control(render(),'button','전체 토론 요약').props.onClick();
+  assert.match(textOf(render()),/응답 형식/);
+  assert.doesNotMatch(textOf(render()),/PRIVATE/);
+  assert.equal(saves,0);
+});
+
+test('unavailable model aliases are resolved before any request, with other configured models preserved',async t=>{
+  const {readingModel}=await import('../server/aiModel');
+  const {generateBookQuestion}=await import('../server/bookQuestion');
+  const {createDiscussionSummary}=await import('../server/openai');
+  assert.equal(readingModel(),'gpt-5.4-nano');
+  assert.equal(readingModel(' ', 'gpt-5-mini-2025-08-07'),'gpt-5.4-nano');
+  assert.equal(readingModel('gpt-4.1-mini','gpt-5-mini'),'gpt-4.1-mini');
+  assert.equal(readingModel(undefined,undefined,'gpt-5.6-terra'),'gpt-5.6-terra');
+  const original=globalThis.fetch;
+  const prior=process.env.OPENAI_MODEL;
+  t.after(()=>{
+    globalThis.fetch=original;
+    if(prior===undefined) delete process.env.OPENAI_MODEL;
+    else process.env.OPENAI_MODEL=prior;
+  });
+  process.env.OPENAI_MODEL='gpt-5-mini';
+  const models:string[]=[];
+  globalThis.fetch=async(_,opts)=>{
+    const body=JSON.parse(String(opts?.body));
+    models.push(body.model);
+    if(body.model==='gpt-5-mini') return Response.json({error:{code:'model_not_found'}},{status:404});
+    const output=body.text?.format ? JSON.stringify(text) : '어떤 선택을 했을까요?';
+    return Response.json({object:'response',status:'completed',output:[
+      {type:'message',role:'assistant',content:[{type:'output_text',text:output,annotations:[]}]},
+    ]});
+  };
+  const config={apiKey:'test-placeholder'};
+  const input={title:'책',author:'작가',rounds:summaryInput([initial.reviews[0]])};
+  for(const mode of ['round','book']){
+    assert.deepEqual(await createDiscussionSummary({...input,mode},config),text);
+  }
+  assert.deepEqual(await createDiscussionSummary({...input,mode:'personal',rounds:[{...input.rounds[0],b:''}]},config),
+    {...text,common:'',difference:''});
+  await generateBookQuestion({title:'책'},config);
+  await createDiscussionSummary({content:'독서 토론'},config);
+  assert.deepEqual(models,Array(5).fill('gpt-5.4-nano'));
+});

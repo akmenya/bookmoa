@@ -1,3 +1,4 @@
+import { readingModel } from './aiModel.js';
 import OpenAI from 'openai';
 import { verifyFirebaseToken } from './auth.js';
 
@@ -12,7 +13,7 @@ export async function generateBookQuestion(payload: unknown, config: { apiKey?: 
   if (!apiKey) throw new Error('UNAVAILABLE');
   const client = new OpenAI({apiKey, maxRetries: 0, timeout: 25000});
   const result = await client.responses.create({
-    model: config.model || process.env.OPENAI_MODEL || 'gpt-5-mini',
+    model: readingModel(config.model, process.env.OPENAI_MODEL),
     store: false,
     max_output_tokens: 800,
     instructions: [

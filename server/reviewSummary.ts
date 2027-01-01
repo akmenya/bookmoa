@@ -1,7 +1,17 @@
+import { DEFAULT_READING_MODEL, readingModel, setting } from './aiModel.js';
 import OpenAI from 'openai';
 import {validOneLine, validSummary, type SummaryRequest, type RoundInput} from '../src/lib/reviewSummary.js';
 
-export class SummaryInputError extends Error {}
+export class SummaryInputError extends Error {
+  constructor(message: string, readonly code: 'INPUT' | 'TOO_LONG' = 'INPUT') {
+    super(message);
+  }
+}
+export class SummaryOutputError extends Error {
+  constructor(readonly code: 'INCOMPLETE' | 'REFUSED' | 'INVALID_RESULT') {
+    super('INVALID_SUMMARY');
+  }
+}
 
 export function parseReviewRequest(input: unknown): SummaryRequest {
   const {mode, title, author, rounds} = (input ?? {}) as Record<string, unknown>;
@@ -18,18 +28,20 @@ export function parseReviewRequest(input: unknown): SummaryRequest {
     return {day, range, a: a.trim(), b: b.trim()};
   });
   const result: SummaryRequest = {mode, title, author, rounds: entries};
-  if (JSON.stringify(result).length > 60000) throw new SummaryInputError('요약할 책평이 너무 길어요. 이전 요약은 그대로 유지됩니다.');
+  if (JSON.stringify(result).length > 60000) throw new SummaryInputError('요약할 책평이 너무 길어요. 이전 요약은 그대로 유지됩니다.', 'TOO_LONG');
   return result;
 }
 
 export async function summarizeReviews(input: unknown, config: {apiKey?: string; model?: string} = {}) {
   const request = parseReviewRequest(input);
-  const apiKey = config.apiKey || process.env.OPENAI_API_KEY;
+  const apiKey = setting(config.apiKey || process.env.OPENAI_API_KEY);
   if (!apiKey) throw new Error('OPENAI_API_KEY가 설정되지 않았습니다.');
   const client = new OpenAI({apiKey, maxRetries: 0, timeout: 45000});
+  const model = readingModel(config.model, process.env.OPENAI_MODEL);
   const compare = request.rounds.some(r=>r.a) && request.rounds.some(r=>r.b);
   const response = await client.responses.create({
-    model: config.model || process.env.OPENAI_MODEL || 'gpt-5-mini',
+    model,
+    ...(model === DEFAULT_READING_MODEL ? {reasoning: {effort: 'low' as const}} : {}),
     store: false,
     max_output_tokens: 2200,
     instructions: request.mode === 'personal' ? [
@@ -54,7 +66,18 @@ export async function summarizeReviews(input: unknown, config: {apiKey?: string;
     }}},
     input: JSON.stringify(request),
   });
-  const result = JSON.parse(response.output_text);
-  if (!validSummary(result) || (request.mode === 'personal' && !validOneLine(result.overview))) throw new Error('INVALID_SUMMARY');
+  if (response.status === 'incomplete') throw new SummaryOutputError('INCOMPLETE');
+  if (response.status && response.status !== 'completed') throw new SummaryOutputError('INVALID_RESULT');
+  if (!Array.isArray(response.output)) throw new SummaryOutputError('INVALID_RESULT');
+  if (response.output.some(item => item.type === 'message' && item.content.some(part => part.type === 'refusal')))
+    throw new SummaryOutputError('REFUSED');
+  let result: unknown;
+  try {
+    result = JSON.parse(response.output_text);
+  } catch {
+    throw new SummaryOutputError('INVALID_RESULT');
+  }
+  if (!validSummary(result) || (request.mode === 'personal' && !validOneLine(result.overview)))
+    throw new SummaryOutputError('INVALID_RESULT');
   return {overview: result.overview, common: compare ? result.common : '', difference: compare ? result.difference : ''};
 }
