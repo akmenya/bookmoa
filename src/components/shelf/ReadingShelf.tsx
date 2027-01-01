@@ -35,7 +35,7 @@ function arrange(volumes: Volume[], position: number) {
   return row.map(item => ({...item, x: item.center - center}));
 }
 
-function Jacket({ book, binding }: {book: Volume['book']; binding: ReturnType<typeof bindingFor>}) {
+export function Jacket({ book, binding }: {book: Volume['book']; binding: ReturnType<typeof bindingFor>}) {
   const [failed, setFailed] = useState(false);
   if (!failed && binding.front) {
     return <img src={binding.front} alt="" draggable={false} referrerPolicy="no-referrer"
@@ -47,7 +47,7 @@ function Jacket({ book, binding }: {book: Volume['book']; binding: ReturnType<ty
     isbn={book.isbn} showShadow={false} className="size-full rounded-none border-0" />;
 }
 
-function Spine({ book: b }: { book: Volume['book'] }) {
+export function Spine({ book: b }: { book: Volume['book'] }) {
   const binding = bindingFor(b);
   return (
     <span className="shelf-spine" data-isbn={b.isbn}>
@@ -61,22 +61,6 @@ function Spine({ book: b }: { book: Volume['book'] }) {
         }} />}
     </span>
   );
-}
-
-export function SpineRow({volumes, select}: {volumes: Volume[]; select: (index: number) => void}) {
-  return <div className="spine-row">
-    {volumes.map(({book}, index) => {
-      const b = bindingFor(book);
-      const style = {
-        '--paper': b.paper, '--ink': b.ink, '--accent': b.accent, '--thickness': b.thickness + 'em',
-        height: b.height + 'em',
-      } as CSSProperties;
-      return <button key={book.id} type="button" style={style} className="shelf-book"
-        aria-label={book.title + ' 꺼내기'} data-edition={index % 3} onClick={() => select(index)}>
-        <Spine book={book} />
-      </button>;
-    })}
-  </div>;
 }
 
 type ShelfProps = {

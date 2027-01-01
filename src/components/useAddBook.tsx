@@ -6,13 +6,16 @@ import { searchBooks, POPULAR_BOOKS_DB } from '@/lib/googleBooks';
 import { BookCover } from '@/components/common/BookCover';
 import type { Book } from '@/types';
 
-export function useAddBook() {
+export function useAddBook(excludeSuggestions: Book[] = []) {
+  const suggestions = () => POPULAR_BOOKS_DB.filter(item => !excludeSuggestions.some(book =>
+    !book.deletedAt && ((item.isbn && book.isbn === item.isbn) || book.title === item.title)
+  )).slice(0, 10);
   const { addBook } = useData();
   // Modal state
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [addMode, setAddMode] = useState<'search' | 'manual'>('search');
   const [addSearchQuery, setAddSearchQuery] = useState('');
-  const [addSearchResults, setAddSearchResults] = useState<any[]>(POPULAR_BOOKS_DB.slice(0, 10));
+  const [addSearchResults, setAddSearchResults] = useState<any[]>(suggestions);
   const [isSearching, setIsSearching] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
@@ -28,14 +31,14 @@ export function useAddBook() {
   // Initial load suggestions when opening modal
   useEffect(() => {
     if (isAddModalOpen && !addSearchQuery) {
-      setAddSearchResults(POPULAR_BOOKS_DB.slice(0, 10));
+      setAddSearchResults(suggestions());
     }
   }, [isAddModalOpen, addSearchQuery]);
 
   const handleAddSearch = async (e?: FormEvent) => {
     if (e) e.preventDefault();
     if (!addSearchQuery.trim()) {
-      setAddSearchResults(POPULAR_BOOKS_DB.slice(0, 6));
+      setAddSearchResults(suggestions());
       return;
     }
     setIsSearching(true);

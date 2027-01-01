@@ -1,0 +1,94 @@
+.wishlist { container-type: inline-size; padding-bottom: 3rem }
+.oak-case {
+  --board: 1.04em;
+  --inset: 3.2cqw;
+  --edge: 6.5cqw;
+  font-size: clamp(10px, min(1.72cqw, 1.58svh), 15px);
+  position: relative;
+  isolation: isolate;
+  padding: 3em var(--edge) 6em;
+  border-radius: .8em;
+  overflow: clip;
+  background: #f7f7f7;
+}
+.oak-ruler {
+  height: 1em;
+  position: absolute;
+  inset-inline: calc(var(--edge) + var(--inset));
+  visibility: hidden;
+}
+.oak-bay {
+  position: relative;
+  height: 24.7em;
+  isolation: isolate;
+}
+.oak-bay::before, .oak-bay::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--board);
+  border-radius: .12em;
+  pointer-events: none;
+}
+.oak-bay::before {
+  background: #454545;
+  transform: translate(.86em, .95em);
+  filter: blur(.95em);
+  opacity: .29;
+}
+.oak-bay::after {
+  background:
+    linear-gradient(#ffdaa271, transparent 20%, #76360d33 82%, #59250970),
+    linear-gradient(#b46a37bd,#bc774ab5), url('./oak.svg') center 40% / 60em auto, #b46a37;
+  box-shadow: inset 0 1px #ffe0ba66, 0 .12em .25em #38271233, .1em .48em .85em #29292924;
+}
+.oak-volumes {
+  position: absolute;
+  inset: 0 var(--inset) var(--board);
+  display: flex;
+  align-items: end;
+  filter: drop-shadow(.9em .5em .65em #27272736);
+}
+.oak-volumes .shelf-book {
+  position: relative;
+  inset: auto;
+  flex: none;
+  transform-origin: left bottom;
+  transform: translateY(var(--lift, 0)) rotate(var(--lean, 0rad));
+  transition: transform .22s ease;
+  border-radius: .16em;
+  box-shadow: .15em .07em .22em #1f1f1f38;
+  outline-color: #484848;
+}
+.oak-volumes .shelf-spine { left: 0; transform: none }
+.oak-volumes .shelf-book::before { display: none }
+@media (hover:hover) {
+  .oak-volumes .shelf-book:hover { --lift: -.75em; z-index: 2 }
+}
+.oak-volumes .shelf-book:focus-visible { --lift: -.75em; z-index: 2 }
+@media (prefers-reduced-motion: reduce) {
+  .oak-volumes .shelf-book { transition: none; --lift: 0 !important }
+}
+.oak-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #484848;
+  font-size: 14px;
+}
+.oak-empty button {
+  display: flex;
+  align-items: center;
+  gap: .45em;
+  border: 1px solid #d5d5d5;
+  background: #ffffff88;
+  padding: .7em 1.15em;
+  border-radius: 99px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.oak-empty button:hover { background: #ffffff }
+@container (max-width: 540px) {
+  .oak-case { --edge: 5cqw; --inset: 2cqw; font-size: clamp(9px, 2.95cqw, 12px) }
+}

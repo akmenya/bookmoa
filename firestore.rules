@@ -54,6 +54,25 @@ service cloud.firestore {
       // Books subcollection
       match /books/{bookId} {
         allow read, write: if isSpaceMember(spaceId);
+
+        match /recommendations/{ownerId}/threads/{threadId}/comments/{commentId} {
+          function activeRecommendation() {
+            let book = get(/databases/$(database)/documents/spaces/$(spaceId)/books/$(bookId)).data;
+            let note = book.wishlistNotes[ownerId];
+            return book.get('deletedAt', null) == null
+              && note.recommendation is string && note.recommendation.size() > 0
+              && note.get('threadId', ownerId) == threadId;
+          }
+          function validComment(d) {
+            return d.keys().hasOnly(['authorId', 'text', 'createdAt'])
+              && d.authorId == request.auth.uid && d.createdAt == request.time
+              && d.text is string && d.text.size() <= 1000
+              && d.text.matches('.*[^\\s　].*');
+          }
+          allow read: if isSpaceMember(spaceId) && activeRecommendation();
+          allow create: if isSpaceMember(spaceId) && activeRecommendation()
+            && validComment(request.resource.data);
+        }
       }
 
       // Guestbook text and photo are committed together. Keep image data out

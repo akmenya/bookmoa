@@ -206,6 +206,10 @@ export default function BookDetail() {
                   </>
                 )}
               </div>
+              {(book.status === 'planned' || Object.keys(book.wishlistNotes ?? {}).length > 0) &&
+                <div><Link to={'/wishlist/' + encodeURIComponent(book.id)} className="text-sm text-slate-600 hover:underline">
+                  추천 글과 댓글 보기
+                </Link></div>}
               {book.status !== 'planned' && <button onClick={period.open} disabled={!!bookAction}
                 className="inline-flex items-center gap-2 text-sm text-gray-600 hover:text-gray-950">
                 <Clock size={15} />{periodLabel(book) || '독서 기간 설정'}<Edit2 size={13} />
