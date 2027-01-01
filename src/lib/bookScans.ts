@@ -1,5 +1,22 @@
-// YES24 product IDs checked against ISBN-13. Both scans in each pair are 1200px tall.
-export const scans: Record<string, [product: number, front: number, side: number]> = {
+// YES24 scans are 1200px high. A separate spine scan has its own dimensions.
+type SpineScan = {url: string; width: number; height: number};
+// These are spine-only assets. Preserve the reader's own cover and bibliographic record.
+// https://www.aladin.co.kr/shop/wproduct.aspx?ItemId=249433813
+const demian = {url:'/assets/spines/9791164453115.jpg', width:64, height:1000};
+// https://www.aladin.co.kr/shop/wproduct.aspx?ItemId=48988418
+const justice = {url:'/assets/spines/9788937834790.jpg', width:101, height:1000};
+export const spineOnly: Record<string, SpineScan> = {
+  '9791164453115': demian,
+  '9788937834790': justice,
+  // The readers selected these alternate printings for two editions without a scan.
+  '9791159031076': demian,
+  '9788934939603': justice,
+};
+
+export const scans: Record<string, [product: number, front: number, side: number | SpineScan]> = {
+  '9791189198862': [76185005, 836, 241],
+  // 현대지성 클래식 43, 책등 받기 — https://www.aladin.co.kr/shop/wproduct.aspx?ItemId=298726053
+  '9791139706697': [111123903, 776, {url:'/assets/spines/9791139706697.jpg', width:73, height:1000}],
   '9791191824001': [103026125, 816, 117],
   '9788925588735': [101375755, 837, 204],
   '9788998441012': [8759796, 796, 103],

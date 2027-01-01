@@ -59,8 +59,34 @@ test('the front and spine use the same edition and preserve their different prop
   assert.equal(binding.spine, 'https://image.yes24.com/goods/372300/SIDE/XL');
   assert.equal(binding.aspect, 700 / 1200);
   assert.equal(binding.thickness, binding.height * 110 / 1200);
-  assert.equal(bindingFor({...book, isbn: '9788934939603'}).spine, undefined);
+  for (const [isbn,source,width] of [['9788934939603','9788937834790',101],['9791159031076','9791164453115',64]] as const) {
+    const alternate = bindingFor({...book,isbn});
+    assert.equal(alternate.front,undefined);
+    assert.equal(alternate.isbn,isbn);
+    assert.equal(alternate.spine,'/assets/spines/' + source + '.jpg');
+    assert.equal(alternate.thickness,alternate.height * width / 1000);
+  }
   assert.equal(bindingFor(book).front, undefined);
+});
+
+test('Franklin uses the matching Aladin spine even on older manual records', () => {
+  const book = {...volume('벤저민 프랭클린 자서전','2026'), author:'벤자민 프랭클린', publisher:'현대지성'};
+  const binding = bindingFor({...book,isbn:'979-11-397-0669-7'});
+  assert.equal(binding.front, 'https://image.yes24.com/goods/111123903/XL');
+  assert.equal(binding.spine, '/assets/spines/9791139706697.jpg');
+  assert.equal(binding.thickness,binding.height * 73 / 1000);
+  assert.equal(binding.aspect,776 / 1200);
+  assert.deepEqual(bindingFor(book),binding);
+  assert.equal(bindingFor({...book,publisher:'다른 출판사'}).spine,undefined);
+  assert.equal(bindingFor({...book,isbn:'9780000000002'}).spine,undefined);
+});
+
+test('Darwin and the homonymous novel keep distinct jackets', () => {
+  const book = {...volume('종의 기원','2026'),author:'찰스 다윈',publisher:'사이언스북스'};
+  assert.equal(bindingFor(book).spine,'https://image.yes24.com/goods/76185005/SIDE/XL');
+  assert.equal(bindingFor({...book,author:'정유정'}).spine,undefined);
+  assert.equal(bindingFor({...book,publisher:'은행나무'}).spine,undefined);
+  assert.equal(bindingFor({...volume('직접 등록','2026'),coverImage:'https://contents.kyobobook.co.kr/sih/fit-in/458x0/pdt/9791189198862.jpg'}).spine,bindingFor(book).spine);
 });
 
 test('quote manager saves, edits, hides and restores quotes on unfinished shelf books', async t => {
@@ -108,6 +134,7 @@ test('the featured editions have matching front and spine scans', () => {
     ['9788998441012', 8759796, 796, 103],
     ['9788934972464', 23030284, 850, 166],
     ['9791198243430', 119458052, 825, 152],
+    ['9791189198862', 76185005, 836, 241],
   ] as const) {
     const book = bindingFor({...volume('title','2025'), isbn});
     assert.equal(book.front, 'https://image.yes24.com/goods/' + id + '/XL');

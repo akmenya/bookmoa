@@ -3,13 +3,14 @@ import { animate, useReducedMotion } from 'motion/react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { bindingFor, nextQuote, snapBook, wrap, type Volume } from '@/lib/readingShelf';
 import { BookCover } from '@/components/common/BookCover';
+import { Spine, useSpineRatios } from './Spine';
 import './ReadingShelf.css';
 
 const coverHeight = 21;
 const gap = 0.18;
 
 // Pack each book by its projected width, keeping both moving covers clear of their neighbours.
-function arrange(volumes: Volume[], position: number) {
+function arrange(volumes: Volume[], position: number, ratios: Record<string, number>) {
   const count = volumes.length;
   const pivot = Math.floor(position);
   const left = Math.min(6, Math.floor((count - 1) / 2));
@@ -18,7 +19,7 @@ function arrange(volumes: Volume[], position: number) {
   const row = Array.from({length: slots}, (_, i) => {
     const index = pivot - left + i;
     const volume = volumes[wrap(index, count)];
-    const binding = bindingFor(volume.book);
+    const binding = bindingFor(volume.book, ratios[volume.book.id]);
     const distance = index - position;
     const openness = Math.max(0, 1 - Math.abs(distance));
     const angle = (1 - openness) * Math.PI / 2;
@@ -47,22 +48,6 @@ export function Jacket({ book, binding }: {book: Volume['book']; binding: Return
     isbn={book.isbn} showShadow={false} className="size-full rounded-none border-0" />;
 }
 
-export function Spine({ book: b }: { book: Volume['book'] }) {
-  const binding = bindingFor(b);
-  return (
-    <span className="shelf-spine" data-isbn={b.isbn}>
-      <strong className={b.title.length > 10 ? 'long-title' : ''}>{b.title}</strong>
-      <small>{b.publisher || b.author}</small>
-      {binding.spine && <img src={binding.spine} alt="" draggable={false}
-        referrerPolicy="no-referrer" onError={e => { e.currentTarget.hidden = true; }}
-        onLoad={e => {
-          const img = e.currentTarget;
-          img.hidden = img.naturalWidth / img.naturalHeight > 0.35;
-        }} />}
-    </span>
-  );
-}
-
 type ShelfProps = {
   volumes: Volume[];
   initialIndex?: number;
@@ -87,7 +72,8 @@ export function ReadingShelf({ volumes, initialIndex, actions, onCover }: ShelfP
   const reduced = useReducedMotion();
   const selected = wrap(Math.round(position), count);
   const { book, quotes } = volumes[selected];
-  const row = useMemo(() => arrange(volumes, position), [position, volumes]);
+  const {ratios,measure} = useSpineRatios();
+  const row = useMemo(() => arrange(volumes, position, ratios), [position, volumes, ratios]);
 
   const show = (value: number) => {
     current.current = value;
@@ -235,7 +221,7 @@ export function ReadingShelf({ volumes, initialIndex, actions, onCover }: ShelfP
                 else shuffle();
               }}>
               <span className="shelf-object" aria-hidden="true">
-                <Spine book={b} />
+                <Spine book={b} measure={measure} />
                 <span className="shelf-face" key={b.coverImage || b.isbn} style={{visibility: openness ? 'visible' : 'hidden'}}>
                   <Jacket book={b} binding={binding} />
                 </span>

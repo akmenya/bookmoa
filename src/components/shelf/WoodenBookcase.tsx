@@ -2,7 +2,8 @@ import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import { bookcaseRows, type Volume } from '@/lib/readingShelf';
-import { Spine } from './ReadingShelf';
+import { Spine, useSpineRatios } from './Spine';
+import './ReadingShelf.css';
 import './WoodenBookcase.css';
 
 type Props = {
@@ -39,7 +40,8 @@ export function WoodenBookcase({volumes, loading, add, select}: Props) {
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
-  const {rows, gap} = bookcaseRows(volumes, widthAvailable || 60);
+  const {ratios,measure} = useSpineRatios();
+  const {rows, gap} = bookcaseRows(volumes, widthAvailable || 60, ratios);
   useLayoutEffect(() => {
     if (!widthAvailable || loading || restored.current) return;
     restored.current = true;
@@ -76,7 +78,7 @@ export function WoodenBookcase({volumes, loading, add, select}: Props) {
                 '--paper':b.paper, '--ink':b.ink, '--accent':b.accent, '--thickness':'100%',
                 width:width + 'em', height:b.height + 'em',
               } as CSSProperties}>
-              <Spine book={book} />
+              <Spine book={book} measure={measure} />
             </button>)}
         </div>
         {i === 0 && !volumes.length && <div className="oak-empty">

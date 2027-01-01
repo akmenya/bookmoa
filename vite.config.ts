@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import {defineConfig, loadEnv, type Plugin} from 'vite';
 import { createDiscussionSummary, toPublicOpenAIError } from './server/openai';
+import { serveSpine } from './server/bookSpine';
 import { verifyFirebaseToken } from './server/auth';
 import { questionResponse } from './server/bookQuestion';
 import { quoteError } from './server/bookQuotes';
@@ -12,6 +13,7 @@ function localApiPlugin(apiKey: string | undefined, model: string | undefined, p
   return {
     name: 'bookmoa-local-api',
     configureServer(server) {
+      server.middlewares.use('/api/spine', (req, res) => serveSpine(req, res, projectId));
       server.middlewares.use('/api/flow-import', (req, res) => {
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
         res.setHeader('Cache-Control', 'no-store');

@@ -1,3 +1,4 @@
+import { isbn13 } from './isbn';
 import { Book } from '@/types';
 
 // Curated database of Korean bestsellers and steady sellers with accurate ISBNs and Kyobo Bookstore official covers
@@ -213,7 +214,7 @@ export async function searchBooks(query: string) {
   if (results.length < 5) {
     try {
       const openLibRes = await fetch(
-        `https://openlibrary.org/search.json?q=${encodeURIComponent(query)}&limit=10`
+        `https://openlibrary.org/search.json?q=${encodeURIComponent(query)}&limit=10&fields=key,title,author_name,cover_i,cover_edition_key,isbn,publisher,first_publish_year,number_of_pages_median,language`
       );
       if (openLibRes.ok) {
         const data = await openLibRes.json();
@@ -225,7 +226,9 @@ export async function searchBooks(query: string) {
             
             if (title && !seenKeys.has(key)) {
               seenKeys.add(key);
-              const isbn = doc.isbn ? doc.isbn[0] : undefined;
+              const editions = Array.isArray(doc.isbn) ? doc.isbn.filter((id: unknown) => typeof id === 'string').map(isbn13).filter(Boolean) : [];
+              const requested = isbn13(query);
+              const isbn = editions.includes(requested) ? requested : editions[0] || undefined;
               const coverImage = Number.isSafeInteger(doc.cover_i) && doc.cover_i > 0
                 ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-L.jpg?default=false`
                 : isbn ? `https://contents.kyobobook.co.kr/sih/fit-in/458x0/pdt/${isbn}.jpg` : undefined;
