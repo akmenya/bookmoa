@@ -317,7 +317,7 @@ export function useAddBook(excludeSuggestions: Book[] = []) {
                   value={manualSpineUrl} onChange={e => setManualSpineUrl(e.target.value)}
                   className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 font-mono text-xs font-normal text-gray-600 focus:border-gray-900"/>
               </label>
-              <p className="pt-1 text-xs text-gray-500">ISBN으로 책등 사진을 찾고, 사진이 없으면 제목을 표시해요.</p>
+              <p className="pt-1 text-xs text-gray-500">ISBN이 없으면 책 제목과 저자명으로 책등 사진을 찾아요.</p>
             </div>
 
             <div className="pt-3 flex justify-end gap-3 border-t border-gray-100">
