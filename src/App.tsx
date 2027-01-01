@@ -11,6 +11,7 @@ import useAuth from './hooks/useAuth';
 import AppLayout from './components/layout/AppLayout';
 import Home from './pages/Home';
 import CurrentBook from './pages/CurrentBook';
+import Wishlist from './pages/Wishlist';
 import Library from './pages/Library';
 import Calendar from './pages/Calendar';
 import Guestbook from './pages/Guestbook';
@@ -56,6 +57,7 @@ export default function App() {
               <Route index element={<Home />} />
               <Route path="home" element={<Home />} />
               <Route path="current" element={<CurrentBook />} />
+              <Route path="wishlist" element={<Wishlist />} />
               <Route path="library" element={<Library />} />
               <Route path="library/:id" element={<BookDetail />} />
               <Route path="calendar" element={<Calendar />} />

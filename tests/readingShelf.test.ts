@@ -89,3 +89,14 @@ test('quote manager saves, edits, hides and restores quotes on unfinished shelf 
     assert.deepEqual(quotes(), ['고친 문장']);
   }
 });
+
+test('wishlist shows only active planned books, newest first, without changing the home shelf', async () => {
+  const {wishlistShelf} = await import('../src/lib/readingShelf');
+  const next: Book = {...volume('A', '2026'), status:'planned'};
+  const books: Book[] = [next, {...volume('B', '2027'), status:'planned'}, {...volume('C','2026'),status:'reading'},
+    volume('D','2025'), {...next, id:'E', deletedAt:'2026-12-25'}];
+  assert.deepEqual(wishlistShelf(books).map(v=>v.book.id), ['B','A']);
+  next.status='reading';
+  assert.deepEqual(wishlistShelf(books).map(v=>v.book.id), ['B']);
+  assert.equal(readingShelf(books).length,4);
+});

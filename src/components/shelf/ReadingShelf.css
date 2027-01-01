@@ -226,3 +226,29 @@
   font-size: 1.55em;
   transform: none;
 }
+
+.wishlist .reading-shelf {
+  padding-top: clamp(24px, 12svh, 128px);
+}
+.spine-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: safe center;
+  overflow-x: auto;
+  padding: 1.4em .6em .95em;
+  gap: .18em;
+  font-size: var(--unit);
+  scrollbar-width: thin;
+}
+.spine-row .shelf-book {
+  position: relative;
+  inset: auto;
+  width: var(--thickness);
+  flex: none;
+  transition: transform .2s ease;
+}
+.spine-row .shelf-spine { left: 0; transform: none }
+.spine-row .shelf-book:is(:hover, :focus-visible) { transform: translateY(-.65em) }
+@media (prefers-reduced-motion: reduce) {
+  .spine-row .shelf-book { transition: none }
+}

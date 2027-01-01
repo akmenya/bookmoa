@@ -1,76 +1,35 @@
 import { useState, useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useData } from '@/contexts/DataContext';
 import { BookCover } from '@/components/common/BookCover';
-import { BookOpen, ArrowRight, Check } from 'lucide-react';
-import { db } from '@/lib/firebase';
-import { auth } from '@/lib/firebase';
-import { doc, onSnapshot } from 'firebase/firestore';
-import { discussionThought, updateDiscussion } from '@/lib/discussions';
-import type { DiscussionChange, LegacyThoughtSlot, StoredBookDiscussion } from '@/lib/discussions';
+import { BookOpen, ArrowRight } from 'lucide-react';
+import type { DiscussionChange, LegacyThoughtSlot } from '@/lib/discussions';
+import { useBookDiscussion } from '@/hooks/useBookDiscussion';
 import { saveDiscussion } from '@/lib/saveDiscussion';
 import { useReadingPeriod } from '@/components/useReadingPeriod';
 import { periodLabel } from '@/lib/readingPeriod';
+import { BookQuestion } from '@/components/BookQuestion';
+import { MemoHistory } from '@/components/MemoHistory';
+import { BookReviews } from '@/components/BookReviews';
 import { LegacyThoughts } from '@/components/LegacyThoughts';
 
 export default function CurrentBook() {
+  const navigate = useNavigate();
   const { user, partner, spaceId } = useAuth();
   const { getActiveBooks, updateBook } = useData();
   
-  const [status, setStatus] = useState<'empty' | 'dirty' | 'saving' | 'saved'>('empty');
-  const [content, setContent] = useState('');
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [discussionData, setDiscussionData] = useState<StoredBookDiscussion | null>(null);
   const [isAssigning, setIsAssigning] = useState(false);
   const [isFinishing, setIsFinishing] = useState(false);
   const finishing = useRef(false);
-  const editorDirty = useRef(false);
-  const editorScope = useRef('');
   const members = [user, partner].filter(member => !!member);
 
   const currentBook = getActiveBooks().find(b => b.status === 'reading');
   
   const period = useReadingPeriod(currentBook, JSON.stringify([spaceId, user?.uid]), false);
-  const me = user?.nickname || user?.displayName || '사용자 1';
-  const partnerName = partner?.nickname || partner?.displayName || '파트너';
-
-  // Listen to discussions for current book in Firestore
-  useEffect(() => {
-    const scope = JSON.stringify([spaceId, currentBook?.id, user?.uid]);
-    if (editorScope.current !== scope) {
-      editorScope.current = scope;
-      setDiscussionData(null);
-      setContent('');
-      setStatus('empty');
-      setSaveError(null);
-      editorDirty.current = false;
-    }
-    if (!spaceId || !currentBook) {
-      setDiscussionData(null);
-      return;
-    }
-
-    const discRef = doc(db, 'spaces', spaceId, 'discussions', currentBook.id);
-    const unsubscribe = onSnapshot(discRef, (snap) => {
-      if (snap.exists()) {
-        const data = snap.data() as StoredBookDiscussion;
-        setDiscussionData(data);
-        if (!editorDirty.current) {
-          setContent(discussionThought(data, user?.uid, [user, partner].filter(member => !!member)));
-        }
-        setStatus(previous => editorDirty.current || previous === 'saving' ? previous : 'saved');
-      } else {
-        setDiscussionData(null);
-        if (!editorDirty.current) {
-          setContent('');
-          setStatus(previous => previous === 'saving' ? previous : 'empty');
-        }
-      }
-    });
-
-    return () => unsubscribe();
-  }, [spaceId, currentBook?.id, user?.uid, user?.nickname, user?.displayName, partner?.uid, partner?.nickname, partner?.displayName]);
+  const {status: reviewLoad, data: discussionData, scope} = useBookDiscussion(spaceId, currentBook?.id, user?.uid);
+  useEffect(() => { setSaveError(null); }, [scope]);
 
   if (!currentBook) {
     return (
@@ -97,12 +56,7 @@ export default function CurrentBook() {
 
   const persistDiscussion = async (change: DiscussionChange) => {
     if (!user?.uid) throw new Error('로그인이 필요합니다.');
-    if (spaceId) {
-      return saveDiscussion(spaceId, currentBook.id, user, members, change);
-    }
-    const next = updateDiscussion(discussionData, currentBook.id, user, members, change, new Date().toISOString());
-    setDiscussionData(next);
-    return next;
+    return saveDiscussion(spaceId, currentBook.id, user, members, change);
   };
 
   const handleAssignLegacy = async (slot: LegacyThoughtSlot, content: string, ownerUid: string) => {
@@ -113,67 +67,24 @@ export default function CurrentBook() {
     finally { setIsAssigning(false); }
   };
 
-  const handleSave = async () => {
-    if (!content.trim() || !user?.uid) return;
-    const submittedContent = content.trim();
-    const saveScope = editorScope.current;
-    setStatus('saving');
-    setSaveError(null);
-
-    let summaryText = `기록 정리: "${content.slice(0, 80)}${content.length > 80 ? '...' : ''}"`;
-    try {
-      const idToken = await auth.currentUser?.getIdToken();
-      if (!idToken) throw new Error('로그인이 필요합니다.');
-      const response = await fetch('/api/summarize', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
-        },
-        body: JSON.stringify({
-          content: submittedContent,
-          title: currentBook.title,
-          author: currentBook.author,
-        }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || '요약 생성에 실패했습니다.');
-      summaryText = data.summary;
-    } catch (error) {
-      if (editorScope.current !== saveScope) return;
-      console.error('OpenAI summary error:', error);
-      setSaveError('AI 요약을 생성하지 못해 기본 요약으로 저장합니다.');
-    }
-    if (editorScope.current !== saveScope) return;
-    try {
-      await persistDiscussion({ kind: 'thought', content: submittedContent, summary: summaryText });
-      if (editorScope.current !== saveScope) return;
-      editorDirty.current = false;
-      setStatus('saved');
-    } catch (error) {
-      if (editorScope.current !== saveScope) return;
-      console.error('Error saving discussion:', error);
-      setSaveError('저장하지 못했습니다. 입력한 글을 확인하고 다시 시도해 주세요.');
-      setStatus('dirty');
-    }
-  };
-
   const handleFinishBook = async () => {
-    if (finishing.current || !window.confirm('이 책을 완독 처리하시겠습니까? 완독된 책의 사유는 라이브러리와 홈 화면에 기록됩니다.')) return;
+    if (finishing.current) return;
+    const prompt =
+      '완독하고 책 상세로 이동할까요? 토론 기록을 보거나 총평을 남길 수 있어요.';
+    if (!window.confirm(prompt)) return;
     finishing.current = true;
     setIsFinishing(true);
     setSaveError(null);
     try {
-      await updateBook(currentBook.id, { status: 'completed', completedAt: new Date().toISOString() });
+      await updateBook(currentBook.id, { status: 'completed', completedAt: new Date().toISOString() }, currentBook);
+      navigate('/library/' + currentBook.id);
     } catch (error) {
       setSaveError('완독 상태를 저장하지 못했습니다. 다시 시도해 주세요.');
     } finally { finishing.current = false; setIsFinishing(false); }
   };
 
-  const ownSavedAt = user?.uid ? discussionData?.thoughtsByUid?.[user.uid]?.updatedAt : undefined;
-
   return (
-    <div className="max-w-4xl mx-auto py-8 px-4 md:px-8 space-y-12 pb-24">
+    <div className="max-w-4xl mx-auto py-8 px-4 md:px-8 space-y-8 pb-24">
       {period.modal}
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between pb-12 border-b border-gray-100/60 gap-6">
@@ -212,70 +123,21 @@ export default function CurrentBook() {
       </div>
 
       {saveError && <p role="alert" className="text-sm text-amber-700">{saveError}</p>}
+      <div key={JSON.stringify([spaceId, currentBook.id, currentBook.title, currentBook.author, user?.uid])}>
+        <BookQuestion book={currentBook} persist={persistDiscussion} />
+      </div>
+      <div key={scope}>
+        {reviewLoad === 'ready' ? <BookReviews book={currentBook} reviews={discussionData?.reviews} previous={discussionData} persist={persistDiscussion} /> :
+          <p role="status" className="text-sm text-slate-500">{reviewLoad === 'loading' ? '책평을 불러오는 중이에요.' : '책평을 불러오지 못했어요. 새로고침해 주세요.'}</p>}
+      </div>
+
       <LegacyThoughts data={discussionData} members={members} disabled={isAssigning || !user?.uid} onAssign={handleAssignLegacy} />
 
-      {/* Results Area */}
-      <div className="space-y-20">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
-          {/* User 1 Card */}
-          <div className="bg-[#FAFAFA] rounded-2xl p-5 sm:p-8 flex min-w-0 flex-col space-y-4">
-            <h3 className="text-sm font-medium text-gray-400">{me}</h3>
-            <p className="text-gray-800 leading-relaxed text-[15px]">
-              {discussionThought(discussionData, user?.uid, members) || '토론 기록을 작성하여 저장하면 이곳에 사유가 정리됩니다.'}
-            </p>
-          </div>
-          {/* User 2 Card */}
-          <div className="bg-[#FAFAFA] rounded-2xl p-5 sm:p-8 flex min-w-0 flex-col space-y-4">
-            <h3 className="text-sm font-medium text-gray-700">{partnerName}</h3>
-            <p className="text-gray-800 leading-relaxed text-[15px]">
-              {discussionThought(discussionData, partner?.uid, members) || '파트너의 사유가 이곳에 함께 기록됩니다.'}
-            </p>
-          </div>
-        </div>
+      {!!discussionData?.reflections?.length && <section className="space-y-4 border-t border-gray-100 pt-7">
+        <h2 className="journal-heading">독서 메모 <span className="journal-meta">{discussionData.reflections.length}개</span></h2>
+        <MemoHistory entries={[...discussionData.reflections].reverse()} members={members} />
+      </section>}
 
-        {/* Shared Summary */}
-        <div className="max-w-3xl mx-auto space-y-4 text-center pb-8">
-          <h3 className="text-sm font-medium text-gray-400">생각 정리</h3>
-          <p className="text-gray-800 leading-relaxed text-[15px]">
-            {discussionData?.sharedSummary || '두 사람의 생각이 담긴 토론 기록을 남겨 보세요.'}
-          </p>
-        </div>
-      </div>
-
-      {/* Editor Area */}
-      <div className="pt-24 border-t border-gray-100/60 space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-medium text-gray-400">토론 및 감상 기록</h3>
-          {status === 'saving' && (
-            <span className="text-xs text-gray-400">클라우드에 안전하게 저장 중...</span>
-          )}
-          {status === 'dirty' && <span role="status" className="text-xs text-amber-700">저장하지 않은 변경 사항이 있습니다.</span>}
-          {status === 'saved' && ownSavedAt && (
-            <span className="text-xs text-emerald-600 flex items-center gap-1">
-              <Check className="w-3 h-3" />
-              <span>저장 완료 ({new Date(ownSavedAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })})</span>
-            </span>
-          )}
-        </div>
-        
-        <textarea
-          value={content}
-          onChange={(e) => { editorDirty.current = true; setContent(e.target.value); setStatus('dirty'); setSaveError(null); }}
-          disabled={status === 'saving'}
-          placeholder="통화나 대화에서 기억나는 말, 다르게 본 지점, 생각이 바뀐 계기를 자유롭게 적어보세요."
-          className="w-full h-72 p-4 sm:p-8 bg-[#FAFAFA] rounded-2xl focus:bg-white focus:border-gray-300 border border-transparent outline-none resize-none transition-all text-gray-800 leading-relaxed text-[15px]"
-        />
-
-        <div className="flex justify-end pt-2">
-          <button 
-            onClick={handleSave} 
-            disabled={status === 'saving' || content.trim() === '' || !user?.uid}
-            className="px-6 py-2.5 text-sm font-medium text-white bg-gray-900 hover:bg-gray-800 disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed rounded-lg transition-colors w-full sm:w-auto"
-          >
-            {status === 'saving' ? '클라우드 저장 중...' : '기록 완료'}
-          </button>
-        </div>
-      </div>
     </div>
   );
 }

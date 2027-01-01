@@ -1,3 +1,54 @@
+import { sourceRounds, sourceVersion, validSummary, type SavedSummary, type SummaryText } from './reviewSummary';
+import { koreaDay } from './readingCalendar';
+
+export type BookReview = {
+  id: string;
+  day: string;
+  range: string;
+  notes: Record<string, {content: string; updatedAt: string}>;
+};
+
+export type ReviewDraft = {
+  id: string;
+  day: string;
+  range: string;
+  content: string;
+  original?: BookReview;
+};
+
+export { orderedRounds } from './reviewSummary';
+
+export function reviewError(draft: ReviewDraft, today: string) {
+  if (!draft.day || draft.day < '1900-01-01' || koreaDay(draft.day) !== draft.day || draft.day > today)
+    return '오늘까지의 날짜를 선택해 주세요.';
+  if (!draft.content.trim()) return '내용을 입력해 주세요.';
+  return '';
+}
+
+function saveReview(reviews: BookReview[], draft: ReviewDraft, uid: string, now: string) {
+  const issue = reviewError(draft, koreaDay(now));
+  if (issue) throw new Error(issue);
+  const previous = reviews.find(review => review.id === draft.id);
+  const original = draft.original;
+  // Merge a partner's new note, but never silently overwrite a concurrent edit.
+  const simultaneousFinal = draft.id === 'final' && !original && previous?.day === draft.day && !previous.notes[uid];
+  if (!simultaneousFinal && (original?.id !== previous?.id || original?.day !== previous?.day ||
+      original?.range !== previous?.range || original?.notes[uid]?.updatedAt !== previous?.notes[uid]?.updatedAt ||
+      original?.notes[uid]?.content !== previous?.notes[uid]?.content)) {
+    throw new Error('다른 곳에서 이 기록을 변경했어요. 작성한 글을 복사하고 최신 기록을 다시 열어 주세요.');
+  }
+  const range = draft.id === 'final' ? '' : draft.range.trim();
+  const content = draft.content.trim();
+  if (previous && previous.day === draft.day && previous.range === range && previous.notes[uid]?.content === content) {
+    return reviews;
+  }
+  const review: BookReview = {
+    id: draft.id, day: draft.day, range,
+    notes: {...previous?.notes, [uid]: {content, updatedAt: now}},
+  };
+  return previous ? reviews.map(item => item.id === review.id ? review : item) : [...reviews, review];
+}
+
 export interface DiscussionMember {
   uid: string;
   nickname?: string;
@@ -20,8 +71,11 @@ export interface TimelineEntry {
 export type LegacyThoughtSlot = 'user1Thought' | 'user2Thought';
 
 export interface StoredBookDiscussion {
+  reviews?: BookReview[];
+  reviewSummaries?: Record<string, SavedSummary>;
   id?: string;
   bookId?: string;
+  summarySourcesByUid?: Record<string, { content: string; updatedAt: string }>;
   thoughtsByUid?: Record<string, { content: string; updatedAt: string }>;
   user1Thought?: string;
   user2Thought?: string;
@@ -76,12 +130,39 @@ export function discussionThought(data: StoredBookDiscussion | null, uid: string
 }
 
 export type DiscussionChange =
+  | { kind: 'reviewSummary'; target: string; version: string; previousTime?: string; text: SummaryText; example?: boolean }
+  | { kind: 'review'; draft: ReviewDraft }
   | { kind: 'thought'; content: string; summary?: string }
   | { kind: 'reflection'; entry: TimelineEntry }
   | { kind: 'assignLegacy'; slot: LegacyThoughtSlot; content: string; ownerUid: string };
 
 // Called with the latest transaction snapshot, never the page's cached state.
 export function updateDiscussion(previous: StoredBookDiscussion | null, bookId: string, writer: DiscussionMember, members: DiscussionMember[], change: DiscussionChange, now: string): StoredBookDiscussion {
+  if (change.kind === 'reviewSummary') {
+    const rounds = sourceRounds(previous?.reviews ?? [], change.target);
+    const saved = previous?.reviewSummaries?.[change.target];
+    if (!rounds.length || sourceVersion(rounds) !== change.version || saved?.updatedAt !== change.previousTime) {
+      throw new Error('책평이나 요약이 바뀌었어요. 최신 글로 다시 요약해 주세요.');
+    }
+    if (!validSummary(change.text)) throw new Error('요약 결과가 올바르지 않아요.');
+    const summary: SavedSummary = {...change.text, updatedAt: now};
+    if (change.example) summary.example = true;
+    return {...previous, id: bookId, bookId, reviewSummaries: {...previous?.reviewSummaries, [change.target]: summary}};
+  }
+  if (change.kind === 'review') {
+    const reviews = saveReview(previous?.reviews ?? [], change.draft, writer.uid, now);
+    if (previous && reviews === previous.reviews) return previous;
+    const next = {...previous, id: bookId, bookId, reviews};
+    // Personal final impressions aren't part of the AI's source material.
+    if (change.draft.id !== 'final' && previous?.reviewSummaries) {
+      const summaries = {...previous.reviewSummaries};
+      for (const target of [change.draft.id, 'final']) {
+        if (summaries[target]) summaries[target] = {...summaries[target], stale: true};
+      }
+      next.reviewSummaries = summaries;
+    }
+    return next;
+  }
   const legacy = legacyThoughts(previous, members);
   const data: StoredBookDiscussion = {
     ...previous, id: bookId, bookId,
@@ -106,9 +187,6 @@ export function updateDiscussion(previous: StoredBookDiscussion | null, bookId: 
     if (change.summary !== undefined) data.sharedSummary = change.summary;
   } else {
     data.reflections = [...(previous?.reflections || []), { ...change.entry, authorUid: writer.uid }];
-    if (!discussionThought(data, writer.uid, members)) {
-      data.thoughtsByUid[writer.uid] = { content: change.entry.content, updatedAt: now };
-    }
   }
   return data;
 }

@@ -1,6 +1,9 @@
 import OpenAI from 'openai';
+import { summarizeReviews, SummaryInputError } from './reviewSummary.js';
 
 export interface SummaryInput {
+  mode?: unknown;
+  rounds?: unknown;
   content?: unknown;
   title?: unknown;
   author?: unknown;
@@ -25,6 +28,7 @@ interface OpenAIConfig {
 }
 
 export function toPublicOpenAIError(error: unknown) {
+  if (error instanceof SummaryInputError) return {status:400, message:error.message};
   const message = error instanceof Error ? error.message : '';
   if (message.includes('OPENAI_API_KEY')) return { status: 503, message };
   if (message.includes('5,000자')) return { status: 400, message };
@@ -32,6 +36,7 @@ export function toPublicOpenAIError(error: unknown) {
 }
 
 export async function createDiscussionSummary(input: SummaryInput, config: OpenAIConfig = {}) {
+  if (input?.mode !== undefined) return summarizeReviews(input, config);
   const content = typeof input.content === 'string' ? input.content.trim() : '';
   const title = typeof input.title === 'string' ? input.title.trim().slice(0, 200) : '';
   const author = typeof input.author === 'string' ? input.author.trim().slice(0, 200) : '';

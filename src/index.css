@@ -63,3 +63,22 @@ label {
     max-width: 100%;
   }
 }
+
+@layer components {
+  .journal-heading {
+    @apply flex flex-wrap items-baseline gap-x-2 text-base font-bold tracking-tight text-gray-900;
+  }
+
+  .journal-meta {
+    @apply text-xs font-normal tracking-normal text-slate-500 tabular-nums;
+  }
+
+  .journal-action {
+    @apply inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-800 hover:bg-gray-50;
+  }
+
+  .journal-text {
+    @apply whitespace-pre-wrap text-sm font-normal leading-7 text-gray-900;
+    overflow-wrap: anywhere;
+  }
+}

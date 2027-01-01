@@ -3,9 +3,11 @@ import { auth, db } from './firebase';
 import type { Book } from '../types';
 import type { ReadingDates } from './readingPeriod';
 
+type CurrentSelection = { expectedCurrent: Pick<Book, 'id' | 'targetAt'> | null };
+
 export type BookChange =
-  | { kind: 'update'; updates: Partial<Book>; expectedPeriod?: ReadingDates }
-  | { kind: 'create'; book: Book }
+  | ({ kind: 'update'; updates: Partial<Book>; expectedPeriod?: ReadingDates } & CurrentSelection)
+  | ({ kind: 'create'; book: Book } & CurrentSelection)
   | { kind: 'restore' }
   | { kind: 'remove' };
 
@@ -53,6 +55,15 @@ export async function saveBookChange(spaceId: string, bookId: string, change: Bo
     const next = change.kind === 'create' ? change.book : { ...latest!, ...patch, ...(change.kind === 'restore' ? { deletedAt: undefined } : {}) };
     const isReading = (book: Book | undefined) => book?.status === 'reading' && !book.deletedAt;
     const selecting = change.kind !== 'remove' && isReading(next);
+    // Compare with the selection seen before confirmation, including on transaction retries.
+    if (selecting && 'expectedCurrent' in change && change.expectedCurrent !== undefined) {
+      const expected = change.expectedCurrent;
+      const active = [...books.values()].filter(isReading);
+      if (active.length !== (expected ? 1 : 0) || active[0]?.id !== expected?.id ||
+          active[0]?.targetAt !== expected?.targetAt) {
+        throw new Error('현재 책이나 목표일이 바뀌었어요. 다시 확인해 주세요.');
+      }
+    }
     const remaining = [...books.values()].filter(book => book.id !== bookId && isReading(book));
     const currentBookId = selecting ? bookId : remaining.find(book => book.id === previousCurrentId)?.id || remaining[0]?.id || null;
     // Read all documents above before the first write; retries re-read the shared state.

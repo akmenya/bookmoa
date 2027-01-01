@@ -76,3 +76,9 @@ export function bindingFor(book: Book) {
     front: url && url + '/XL',
   };
 }
+
+export function wishlistShelf(books: Book[]): Volume[] {
+  return books.filter(book => !book.deletedAt && book.status === 'planned')
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .map(book => ({book, quotes: []}));
+}

@@ -91,12 +91,12 @@ test('explicit author confirmation overrides a legacy editor-name inference with
   assert.equal(next.user1Thought, legacy.user1Thought);
 });
 
-test('both writers append reflections against latest data while keeping each card and author UID', () => {
-  let data: StoredBookDiscussion | null = null;
+test('memos never populate a personal thought or replace existing thoughts and preserve author UID', () => {
+  let data: StoredBookDiscussion | null = updateDiscussion(null, 'book', mina, members, { kind: 'thought', content: '기존 글' }, now);
   data = updateDiscussion(data, 'book', sungmo, members, { kind: 'reflection', entry: reflection('one', '성모 첫 글') }, now);
   data = updateDiscussion(data, 'book', mina, members, { kind: 'reflection', entry: reflection('two', '민아 첫 글', '민아') }, now);
   data = updateDiscussion(data, 'book', sungmo, members, { kind: 'reflection', entry: reflection('three', '추가 글') }, now);
-  assert.equal(discussionThought(data, sungmo.uid, members), '성모 첫 글');
-  assert.equal(discussionThought(data, mina.uid, members), '민아 첫 글');
+  assert.equal(discussionThought(data, sungmo.uid, members), '');
+  assert.equal(discussionThought(data, mina.uid, members), '기존 글');
   assert.deepEqual(data.reflections?.map(item => [item.id, item.authorUid]), [['one', sungmo.uid], ['two', mina.uid], ['three', sungmo.uid]]);
 });

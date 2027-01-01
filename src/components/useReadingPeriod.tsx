@@ -2,13 +2,13 @@ import { useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { useData } from '@/contexts/DataContext';
 import { koreaDay } from '@/lib/readingCalendar';
-import { periodChanges, periodDraft, periodError, type PeriodDraft } from '@/lib/readingPeriod';
+import { periodChanges, periodDraft, periodError, readingSwitchPrompt, type PeriodDraft } from '@/lib/readingPeriod';
 import type { Book, BookStatus } from '@/types';
 
 const fieldStyle = 'block mt-2 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm font-normal text-gray-900 focus:border-gray-800 focus:outline-none';
 
 export function useReadingPeriod(book: Book | undefined, scope: string, allowStatus: boolean) {
-  const { updateBook } = useData();
+  const { books, updateBook } = useData();
   const [editor, setEditor] = useState<{ original: Book; scope: string; draft: PeriodDraft } | null>(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -44,6 +44,10 @@ export function useReadingPeriod(book: Book | undefined, scope: string, allowSta
     setError('');
     try {
       const changes = periodChanges(original, draft);
+      if (changes.status === 'reading') {
+        const current = books.find(item => !item.deletedAt && item.status === 'reading' && item.id !== original.id);
+        if (current && !window.confirm(readingSwitchPrompt(current, original))) return;
+      }
       if (Object.keys(changes).length) await updateBook(original.id, changes, original);
       setEditor(current => current === editor ? null : current);
     } catch {

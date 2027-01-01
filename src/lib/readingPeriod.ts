@@ -4,6 +4,10 @@ import { koreaDay } from './readingCalendar';
 export type ReadingDates = Pick<Book, 'status' | 'startedAt' | 'completedAt' | 'targetAt'>;
 export type PeriodDraft = { status: BookStatus; start: string; finish: string; target: string };
 
+export function readingSwitchPrompt(current: Book, next: Book) {
+  return '『' + current.title + '』은 읽기 예정으로 돌아가고 기존 목표일이 지워져요. 『' + next.title + '』을 읽기 시작할까요?';
+}
+
 export function periodDraft(book: ReadingDates): PeriodDraft {
   return {
     status: book.status,
