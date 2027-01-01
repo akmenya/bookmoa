@@ -91,7 +91,7 @@ export default function AppLayout() {
 
   const navItems = [
     { name: '홈', path: '/', icon: Home },
-    { name: '현재 책', path: '/current', icon: BookOpen },
+    { name: '읽고 있는 책', path: '/current', icon: BookOpen },
     { name: '읽고 싶은 책', path: '/wishlist', icon: BookHeart },
     { name: '라이브러리', path: '/library', icon: Library },
     { name: '달력', path: '/calendar', icon: CalendarDays },

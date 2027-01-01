@@ -135,3 +135,23 @@ test('a transaction retry checks the original confirmation against the winning s
   assert.equal(active(h).length, 1);
   assert.equal(h.f.docReads.get(active(h)[0]).targetAt,'2027-02-01');
 });
+
+test('wishlist trash preserves the discussion on restore and rejects a changed reading status', async t => {
+  const h = await uiHarness('src/contexts/DataContext.tsx', 'DataProvider');
+  t.after(h.cleanup);
+  const data = () => h.render(h.Component).props.value;
+  data();
+  h.flushEffects();
+  const b = {...base, id:'B', wishlistNotes:{mina:{recommendation:'같이 읽자', threadId:'thread'}}};
+  const comment = path('B') + '/recommendations/mina/threads/thread/comments/a';
+  h.f.docReads.set(comment, {text:'좋아'});
+  h.emit('spaces/space/books', [b]);
+  await data().deleteBook('B', b);
+  assert.ok(h.f.docReads.get(path('B')).deletedAt);
+  await data().restoreBook('B');
+  assert.deepEqual(h.f.docReads.get(path('B')), b);
+  assert.deepEqual(h.f.docReads.get(comment), {text:'좋아'});
+  h.emit('spaces/space/books', [{...b, status:'reading'}]);
+  await assert.rejects(data().deleteBook('B', b), /독서 기간/);
+  assert.equal(h.f.docReads.get(path('B')).deletedAt, undefined);
+});
