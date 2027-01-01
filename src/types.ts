@@ -31,6 +31,12 @@ export type BookQuoteLookup = {
   checkedAt: string;
 };
 
+export type WishlistNote = {
+  recommendation: string;
+  motivation: string;
+  threadId?: string;
+};
+
 export type Book = {
   id: string;
   spaceId: string;
@@ -52,6 +58,7 @@ export type Book = {
   completedAt?: string;
   deletedAt?: string;
   quoteLookup?: BookQuoteLookup | null;
+  wishlistNotes?: Record<string, WishlistNote>;
 };
 
 export type DiscussionRecord = {

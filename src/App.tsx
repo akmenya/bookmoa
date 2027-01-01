@@ -12,6 +12,7 @@ import AppLayout from './components/layout/AppLayout';
 import Home from './pages/Home';
 import CurrentBook from './pages/CurrentBook';
 import Wishlist from './pages/Wishlist';
+import WishlistDetail from './pages/WishlistDetail';
 import Library from './pages/Library';
 import Calendar from './pages/Calendar';
 import Guestbook from './pages/Guestbook';
@@ -58,6 +59,7 @@ export default function App() {
               <Route path="home" element={<Home />} />
               <Route path="current" element={<CurrentBook />} />
               <Route path="wishlist" element={<Wishlist />} />
+              <Route path="wishlist/:id" element={<WishlistDetail />} />
               <Route path="library" element={<Library />} />
               <Route path="library/:id" element={<BookDetail />} />
               <Route path="calendar" element={<Calendar />} />

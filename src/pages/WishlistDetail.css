@@ -1,0 +1,21 @@
+.wish-volume {
+  position: relative;
+  font-size: clamp(162px, 26svh, 238px);
+  height: 1em;
+  width: var(--cover);
+  transform-style: preserve-3d;
+  margin: 1rem auto 1.6rem;
+  pointer-events: none;
+}
+.wish-volume .shelf-face {
+  border-radius: 2px 5px 5px 2px;
+  box-shadow: 0 12px 22px -8px #33221042, 0 3px 5px #291a1229;
+  backface-visibility: hidden;
+}
+.wish-volume .shelf-spine { padding: .06em 0; border-radius: 2px; backface-visibility: hidden }
+.wish-volume .shelf-spine strong { font-size: .06em }
+.wish-volume .shelf-spine small { font-size: .026em }
+@media (prefers-reduced-motion: no-preference) {
+  .wish-content { animation: wish-reveal .35s .22s ease-out backwards }
+  @keyframes wish-reveal { from { opacity: 0; transform: translateY(10px) } }
+}

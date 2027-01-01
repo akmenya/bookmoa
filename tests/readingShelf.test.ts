@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { quoteBookKey } from '../src/lib/bookQuotes';
-import { bindingFor, nextQuote, readingShelf, snapBook, wrap } from '../src/lib/readingShelf';
+import { bindingFor, bookcaseRows, nextQuote, readingShelf, snapBook, wrap } from '../src/lib/readingShelf';
 import { control, nodes, uiHarness } from './uiHarness';
 import type { Book } from '../src/types';
 
@@ -99,4 +99,50 @@ test('wishlist shows only active planned books, newest first, without changing t
   next.status='reading';
   assert.deepEqual(wishlistShelf(books).map(v=>v.book.id), ['B']);
   assert.equal(readingShelf(books).length,4);
+});
+
+test('the featured editions have matching front and spine scans', () => {
+  for (const [isbn,id,front,side] of [
+    ['9791191824001', 103026125, 816, 117],
+    ['9788925588735', 101375755, 837, 204],
+    ['9788998441012', 8759796, 796, 103],
+    ['9788934972464', 23030284, 850, 166],
+    ['9791198243430', 119458052, 825, 152],
+  ] as const) {
+    const book = bindingFor({...volume('title','2025'), isbn});
+    assert.equal(book.front, 'https://image.yes24.com/goods/' + id + '/XL');
+    assert.equal(book.spine, 'https://image.yes24.com/goods/' + id + '/SIDE/XL');
+    assert.equal(book.aspect, front / 1200);
+    assert.equal(book.thickness, book.height * side / 1200);
+  }
+});
+
+test('wooden shelves wrap spines without hiding books or changing order', () => {
+  assert.equal(bookcaseRows([], 30).rows.length, 1);
+  const volumes = readingShelf(Array.from({length:54}, (_,i) => volume(String(i), '2026')));
+  for (const width of [30, 44, 68]) {
+    const {rows} = bookcaseRows(volumes, width);
+    assert.ok(rows.every(row => row.used <= width));
+    assert.deepEqual(rows.flatMap(row => row.books.map(b => b.book.id)), volumes.map(v => v.book.id));
+  }
+});
+
+test('missing quotes never put a finished book on the wishlist', async () => {
+  const { wishlistShelf } = await import('../src/lib/readingShelf');
+  const book = {...volume('book','2025'), quoteLookup:null};
+  assert.deepEqual(wishlistShelf([book, {...book, status:'planned', completedAt:'2025-01-01'}]), []);
+  assert.equal(wishlistShelf([{...book, status:'planned'}]).length, 1);
+});
+
+test('search preserves the catalog cover even if no ISBN is returned', async t => {
+  const {searchBooks} = await import('../src/lib/googleBooks');
+  const old = globalThis.fetch;
+  t.after(() => { globalThis.fetch = old; });
+  globalThis.fetch = async () => Response.json({docs:[
+    {key:'/works/example', title:'Sample A', cover_i:240727},
+    {key:'/works/next', title:'Sample B', isbn:['9788934972464']},
+  ]});
+  const results = await searchBooks('Sample');
+  assert.equal(results[0].coverImage, 'https://covers.openlibrary.org/b/id/240727-L.jpg?default=false');
+  assert.match(results[1].coverImage, /9788934972464\.jpg$/);
 });

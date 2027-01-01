@@ -77,6 +77,9 @@ export const doc = (_, ...parts) => parts.join('/'); export const collection = d
 export const deleteField = () => ({__delete:true});
 export const where = (field,op,value) => ({field,op,value});
 export const query = (path,...filters) => ({path,filters});
+export const orderBy = (field,direction) => ({field,direction});
+export const serverTimestamp = () => ({serverTime:true});
+export const addDoc = (ref,data) => setDoc(ref+'/generated-id',data);
 export const snapshot = data => ({exists:()=>data!=null,data:()=>data,empty:!data?.length, forEach:fn=>(data||[]).forEach(item=>fn({id:item.id,data:()=>item}))});
 export const onSnapshot = (ref, callback, error) => {const listener = {ref,callback,error,active:true}; f.listeners.push(listener); return ()=>listener.active=false;};
 export function emit(ref, data) { if(ref.endsWith('/books')) { for(const item of data) f.docReads.set(ref+'/'+item.id,structuredClone(item)); } for(const listener of f.listeners) if(listener.active && listener.ref===ref) listener.callback(snapshot(data)); }

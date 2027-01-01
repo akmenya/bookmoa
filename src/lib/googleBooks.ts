@@ -226,9 +226,9 @@ export async function searchBooks(query: string) {
             if (title && !seenKeys.has(key)) {
               seenKeys.add(key);
               const isbn = doc.isbn ? doc.isbn[0] : undefined;
-              const coverImage = isbn
-                ? `https://contents.kyobobook.co.kr/sih/fit-in/458x0/pdt/${isbn}.jpg`
-                : undefined;
+              const coverImage = Number.isSafeInteger(doc.cover_i) && doc.cover_i > 0
+                ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-L.jpg?default=false`
+                : isbn ? `https://contents.kyobobook.co.kr/sih/fit-in/458x0/pdt/${isbn}.jpg` : undefined;
 
               results.push({
                 googleBooksId: doc.key,
