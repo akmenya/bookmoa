@@ -1,11 +1,17 @@
-import { sourceRounds, sourceVersion, validSummary, type SavedSummary, type SummaryText } from './reviewSummary';
+import { sourceRounds, sourceVersion, validOneLine, validSummary, type SavedSummary, type SummaryText } from './reviewSummary';
 import { koreaDay } from './readingCalendar';
+
+export type ReviewNote = {
+  content: string;
+  updatedAt: string;
+  oneLine?: {text: string; example?: boolean};
+};
 
 export type BookReview = {
   id: string;
   day: string;
   range: string;
-  notes: Record<string, {content: string; updatedAt: string}>;
+  notes: Record<string, ReviewNote>;
 };
 
 export type ReviewDraft = {
@@ -42,9 +48,10 @@ function saveReview(reviews: BookReview[], draft: ReviewDraft, uid: string, now:
   if (previous && previous.day === draft.day && previous.range === range && previous.notes[uid]?.content === content) {
     return reviews;
   }
+  const prior = previous?.notes[uid];
   const review: BookReview = {
     id: draft.id, day: draft.day, range,
-    notes: {...previous?.notes, [uid]: {content, updatedAt: now}},
+    notes: {...previous?.notes, [uid]: prior?.content === content ? prior : {content, updatedAt: now}},
   };
   return previous ? reviews.map(item => item.id === review.id ? review : item) : [...reviews, review];
 }
@@ -71,6 +78,8 @@ export interface TimelineEntry {
 export type LegacyThoughtSlot = 'user1Thought' | 'user2Thought';
 
 export interface StoredBookDiscussion {
+  ratingsByUid?: Record<string, number>;
+  linesByReview?: Record<string, Record<string, {text: string; updatedAt: string}>>;
   reviews?: BookReview[];
   reviewSummaries?: Record<string, SavedSummary>;
   id?: string;
@@ -130,6 +139,8 @@ export function discussionThought(data: StoredBookDiscussion | null, uid: string
 }
 
 export type DiscussionChange =
+  | { kind: 'pageReview'; target: string; text: string; rating: number; original: {text: string; rating: number} }
+  | { kind: 'oneLine'; target: string; sourceTime: string; sourceText: string; text: string; example?: boolean }
   | { kind: 'reviewSummary'; target: string; version: string; previousTime?: string; text: SummaryText; example?: boolean }
   | { kind: 'review'; draft: ReviewDraft }
   | { kind: 'thought'; content: string; summary?: string }
@@ -138,6 +149,49 @@ export type DiscussionChange =
 
 // Called with the latest transaction snapshot, never the page's cached state.
 export function updateDiscussion(previous: StoredBookDiscussion | null, bookId: string, writer: DiscussionMember, members: DiscussionMember[], change: DiscussionChange, now: string): StoredBookDiscussion {
+  if (change.kind === 'pageReview') {
+    const {target, rating, original} = change;
+    if (target !== 'final' && !previous?.reviews?.some(r => r.id === target)) {
+      throw new Error('해당 책평을 찾을 수 없어요.');
+    }
+    if (typeof rating !== 'number' || !Number.isInteger(rating * 2) || rating < 0 || rating > 5) {
+      throw new Error('별점을 확인해 주세요.');
+    }
+    const text = change.text.trim();
+    if (text && !validOneLine(text)) throw new Error('한 줄 평은 90자 이내로 적어 주세요.');
+    // Compare only edited fields so a rating change on another page can coexist with a new line.
+    const uid = writer.uid;
+    const ratings = {...previous?.ratingsByUid};
+    const lines = {...previous?.linesByReview?.[target]};
+    if ((rating !== original.rating && (ratings[uid] ?? 0) !== original.rating) ||
+        (text !== original.text && (lines[uid]?.text ?? '') !== original.text)) {
+      throw new Error('다른 곳에서 수정했어요. 작성한 글을 복사하고 다시 열어 주세요.');
+    }
+    const next = {...previous, id: bookId, bookId};
+    if (rating !== original.rating) {
+      if (rating) ratings[uid] = rating;
+      else delete ratings[uid];
+      next.ratingsByUid = ratings;
+    }
+    if (text !== original.text) {
+      if (text) lines[uid] = {text, updatedAt:now};
+      else delete lines[uid];
+      next.linesByReview = {...previous?.linesByReview, [target]:lines};
+    }
+    return next;
+  }
+  if (change.kind === 'oneLine') {
+    const reviews = previous?.reviews ?? [];
+    const review = reviews.find(item => item.id === change.target);
+    const note = review?.notes[writer.uid];
+    if (!note || note.updatedAt !== change.sourceTime || note.content !== change.sourceText || note.oneLine) {
+      throw new Error('원문이나 한 줄 평이 바뀌었어요.');
+    }
+    if (!validOneLine(change.text)) throw new Error('한 줄 평을 확인해 주세요.');
+    const oneLine = change.example ? {text: change.text.trim(), example: true} : {text: change.text.trim()};
+    const notes = {...review.notes, [writer.uid]: {...note, oneLine}};
+    return {...previous, reviews: reviews.map(item => item === review ? {...item, notes} : item)};
+  }
   if (change.kind === 'reviewSummary') {
     const rounds = sourceRounds(previous?.reviews ?? [], change.target);
     const saved = previous?.reviewSummaries?.[change.target];

@@ -2,6 +2,7 @@ import { alertAnchor } from '@/lib/alertAnchor';
 import { useLocation } from 'react-router-dom';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ChevronDown, PenLine, Plus, Sparkles } from 'lucide-react';
+import { useReviewLine } from '@/hooks/useReviewLine';
 import { createBookDraft } from '@/hooks/useBookDraft';
 import { useAuth } from '@/contexts/AuthContext';
 import { koreaDay } from '@/lib/readingCalendar';
@@ -17,7 +18,7 @@ type Props = {
   book: {id: string; title: string; author: string};
   reviews?: BookReview[];
   previous?: StoredBookDiscussion | null;
-  persist: (change: DiscussionChange) => Promise<unknown>;
+  persist: (change: DiscussionChange) => Promise<StoredBookDiscussion>;
 };
 
 const inputStyle = 'mt-2 block w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm font-normal text-gray-900 outline-none focus:border-slate-600';
@@ -28,6 +29,7 @@ const useReviewDraft = createBookDraft<ReviewDraft>();
 export function BookReviews({ book, reviews = [], previous = null, persist }: Props) {
   const { user, partner, spaceId } = useAuth();
   const {draft, saving, edit: setDraft, commit} = useReviewDraft(spaceId, user?.uid, book?.id);
+  const lines = useReviewLine(book, user?.uid, persist);
   const [expanded, setExpanded] = useState<string | null>();
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -70,7 +72,12 @@ export function BookReviews({ book, reviews = [], previous = null, persist }: Pr
     if (!draft || saving || reviewError(draft, today)) return;
     setError('');
     try {
-      if (!await commit(() => persist({kind: 'review', draft}))) return;
+      let saved: StoredBookDiscussion | undefined;
+      if (!await commit(async () => { saved = await persist({kind: 'review', draft}); })) return;
+      const review = saved?.reviews?.find(item => item.id === draft.id);
+      if (review && draft.content.trim() !== draft.original?.notes[user.uid]?.content) {
+        void lines.generate(review);
+      }
       if (draft.id !== 'final') setExpanded(draft.id);
       setMessage(draft.id === 'final' ? '총평을 저장했어요.' : '책평을 저장했어요.');
     } catch (reason) {
@@ -165,12 +172,31 @@ export function BookReviews({ book, reviews = [], previous = null, persist }: Pr
       <div className="grid gap-3 sm:grid-cols-2">
         {[user, partner].map((member, i) => {
           const note = member && review?.notes[member.uid];
+          const manual = member && previous?.linesByReview?.[review?.id ?? 'final']?.[member.uid];
+          const rating = isOverall && member && previous?.ratingsByUid?.[member.uid];
+          const task = !i && note ? lines.status(review) : undefined;
           const prior = member && isOverall && priorText(member.uid);
           return <div key={member?.uid ?? 'partner'} id={i === 1 && note ? alertAnchor('review', review.id) : undefined}
             className="min-w-0 rounded-xl bg-gray-50 p-4 sm:p-5">
-            <h4 className="mb-2 text-sm font-bold text-gray-900">{member?.nickname || member?.displayName || (i ? '파트너' : '나')}</h4>
+            <h4 className="mb-2 text-sm font-bold text-gray-900">{member?.nickname || member?.displayName || (i ? '파트너' : '나')}
+              {!!rating && <span className="ml-2 text-xs text-amber-700">★ {rating}</span>}
+            </h4>
             {note || prior ? <p id={prior && !note ? alertAnchor('thought', member.uid) : undefined} className="journal-text">{note?.content || prior}</p>
-              : <p className="journal-text text-gray-500">{i ? '아직 남긴 글이 없어요.' : isOverall ? '책을 읽고 남은 생각을 적어 보세요.' : '내 생각도 남겨 보세요.'}</p>}
+              : !manual && <p className="journal-text text-gray-500">{i ? '아직 남긴 글이 없어요.' : isOverall ? '책을 읽고 남은 생각을 적어 보세요.' : '내 생각도 남겨 보세요.'}</p>}
+            {manual && <div className={note || prior ? 'mt-4 border-t border-slate-200 pt-3' : ''}>
+              <p className="mb-1 text-xs font-bold text-slate-500">한 줄 평</p>
+              <p className="journal-text">{manual.text}</p>
+            </div>}
+            {note?.oneLine ? <div className="mt-4 border-t border-slate-200 pt-3">
+              <p className="mb-1 text-xs font-bold text-slate-500">{note.oneLine.example ? '한 줄 평 · 예시' : 'AI 한 줄 평'}</p>
+              <p className="journal-text">{note.oneLine.text}</p>
+            </div> : !i && note && <div aria-live="polite" className="mt-3 text-xs text-slate-600">
+              {task?.error && <p className="mb-2 text-amber-800">{task.error}</p>}
+              <button type="button" disabled={task?.busy} onClick={() => lines.generate(review)}
+                className="inline-flex items-center gap-1 py-1 hover:text-black">
+                <Sparkles size={13}/>{task?.busy ? '한 줄 평 정리 중…' : task?.retry ? '한 줄 평 다시 저장' : task?.error ? '한 줄 평 다시 만들기' : '한 줄 평 만들기'}
+              </button>
+            </div>}
             {prior && (note ? <details className="mt-3 border-t border-gray-200 pt-3">
               <summary className="journal-meta cursor-pointer">이전 감상 보기</summary>
               <p id={alertAnchor('thought', member.uid)} className="journal-text mt-2">{prior}</p>
@@ -254,6 +280,7 @@ export function BookReviews({ book, reviews = [], previous = null, persist }: Pr
               placeholder={overall ? '책을 다 읽고 나서도 남은 생각은 무엇인가요?' : '기억에 남는 대화나 서로 다르게 읽은 부분을 적어 보세요.'}
               onChange={e => setDraft({...draft,content:e.target.value})} />
           </label>
+          <p className="text-xs font-normal text-slate-500">{previewSummary ? '저장하면 한 줄 평 예시가 표시돼요.' : '저장하면 AI가 내 글만 한 문장으로 정리해요.'}</p>
           {(error || (issue && draft.content.trim())) && <p role="alert" className="text-sm text-amber-800">{error || issue}</p>}
           <div className="flex justify-end gap-3">
             <button type="button" onClick={() => setDraft(null)} className="rounded-lg px-4 py-2 text-gray-600 hover:bg-gray-100">취소</button>

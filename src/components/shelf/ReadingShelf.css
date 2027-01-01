@@ -157,9 +157,10 @@
   text-align: center;
   animation: shelf-appear .44s ease-out both;
 }
+.shelf-quote button { cursor: pointer; color: inherit; font: inherit; letter-spacing: inherit }
 /* Hang quotation marks outside the line so only the words determine its center. */
-.shelf-quote p > span { display: inline-flex; width: 0; white-space: nowrap }
-.shelf-quote p > span:first-child { justify-content: flex-end }
+.shelf-quote p span { display: inline-flex; width: 0; white-space: nowrap }
+.shelf-quote p span:first-child { justify-content: flex-end }
 @keyframes shelf-appear {
   from { opacity: 0; transform: translateY(7px) }
   to { opacity: 1; transform: translateY(0) }

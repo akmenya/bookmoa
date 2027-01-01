@@ -67,7 +67,7 @@ type ShelfProps = {
   volumes: Volume[];
   initialIndex?: number;
   actions?: (book: Volume['book'], moving: boolean) => ReactNode;
-  onCover?: (book: Volume['book']) => void;
+  onCover?: (book: Volume['book'], origin: DOMRect) => void;
 };
 
 export function ReadingShelf({ volumes, initialIndex, actions, onCover }: ShelfProps) {
@@ -140,7 +140,7 @@ export function ReadingShelf({ volumes, initialIndex, actions, onCover }: ShelfP
     let start = 0;
     let travel = 0;
     function wheel(e: WheelEvent) {
-      if (count < 2 || e.ctrlKey || drag.current) return;
+      if ((e.target as Element).closest('dialog') || count < 2 || e.ctrlKey || drag.current) return;
       const horizontal = Math.abs(e.deltaX) > Math.abs(e.deltaY);
       const onBooks = track.current?.contains(e.target as Node);
       // Preserve native vertical scrolling on pages with more content below the fold.
@@ -226,10 +226,14 @@ export function ReadingShelf({ volumes, initialIndex, actions, onCover }: ShelfP
           } as CSSProperties;
           return (
             <button type="button" className="shelf-book" data-edition={wrap(index, count) % 3} key={b.id} style={style}
-              aria-label={b.title + (active && onCover ? ' 상세 보기' : active && quotes.length > 1 ? ' 다른 명문장 보기' : '')}
+              aria-label={b.title + (active && onCover ? ' 한 줄 평 펼치기' : active && quotes.length > 1 ? ' 다른 명문장 보기' : '')}
               aria-current={active ? 'true' : undefined} tabIndex={active ? 0 : -1}
               aria-disabled={active && !onCover && quotes.length < 2}
-              onClick={() => { if (!active) moveTo(index); else if (onCover && !moving) onCover(book); else shuffle(); }}>
+              onClick={event => {
+                if (!active) moveTo(index);
+                else if (onCover && !moving) onCover(book, event.currentTarget.getBoundingClientRect());
+                else shuffle();
+              }}>
               <span className="shelf-object" aria-hidden="true">
                 <Spine book={b} />
                 <span className="shelf-face" key={b.coverImage || b.isbn} style={{visibility: openness ? 'visible' : 'hidden'}}>
@@ -247,7 +251,11 @@ export function ReadingShelf({ volumes, initialIndex, actions, onCover }: ShelfP
           {count > 1 && <button type="button" aria-label="다음 책" onClick={() => moveTo(goal.current + 1)}><ChevronRight /></button>}
         </div>
         {actions ? actions(book, moving) : <div className="shelf-quote" aria-live="polite" aria-atomic="true">
-          {!moving && quote && <p key={quote}><span>“</span>&#8288;{quote}&#8288;<span>”</span></p>}
+          {!moving && quote && <p key={quote}>
+            {quotes.length > 1 ? <button type="button" aria-label="다른 명문장 보기" onClick={shuffle}>
+              <span>“</span>&#8288;{quote}&#8288;<span>”</span>
+            </button> : <><span>“</span>&#8288;{quote}&#8288;<span>”</span></>}
+          </p>}
         </div>}
       </div>
     </section>
