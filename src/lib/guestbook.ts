@@ -15,7 +15,7 @@ export type GuestEntry = {
   bookId: string | null;
   replyTo: string | null;
   hasPhoto: boolean;
-  hearts: Record<string, boolean>;
+  hearts: Record<string, boolean | string>;
   hidden: boolean;
 };
 

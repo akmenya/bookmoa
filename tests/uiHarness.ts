@@ -12,6 +12,7 @@ export async function uiHarness(componentPath: string, exportName = 'default') {
   await build({
     stdin: { contents: `export { ${exportName} as Component } from ${JSON.stringify(resolve(componentPath))}; export * from 'ui-fixture';`, resolveDir: process.cwd() },
     loader: { '.css': 'empty' },
+    define: { 'import.meta.env.DEV': 'false' },
     outfile: output, bundle: true, platform: 'node', format: 'esm', jsx: 'automatic', logLevel: 'silent',
     plugins: [{ name: 'firebase-and-ui-fixture', setup(builder) {
       builder.onResolve({ filter: /^(ui-fixture|react(?:\/jsx-runtime)?|firebase\/(auth|firestore)|react-router-dom|lucide-react)$/ }, () => ({ path: 'fixture', namespace: 'test' }));
@@ -58,11 +59,18 @@ export function useRef(initial) { const index = cursor++; if (!(index in f.state
 export function useEffect(callback, deps) { const index = cursor++; const old = f.effects[index]; if (!old || !deps || deps.some((value,i) => value !== old.deps[i])) { f.pending.push(() => { old?.cleanup?.(); const effect = {deps,cleanup:callback()}; f.effects[index] = effect; }); } }
 export const useSyncExternalStore = (_, getSnapshot) => getSnapshot();
 export const useCallback = callback => callback;
+export function useMemo(callback, deps) {
+  const index=cursor++, old=f.state[index];
+  if(!old || deps.some((value,i)=>value!==old.deps[i])) f.state[index]={deps,value:callback()};
+  return f.state[index].value;
+}
+export class FieldPath { constructor(...fields) { this.fields=fields; } }
 export const jsx = (type, props) => ({type,props}); export const jsxs = jsx; export const Fragment = 'Fragment';
 export function render(Component, props={children:null}) { cursor = 0; return Component(props); }
 export function flushEffects() { for (const callback of f.pending.splice(0)) callback(); }
 export function unmount() { for (const effect of f.effects) effect?.cleanup?.(); }
 export default {};
+export const useLocation = () => f.location ?? {hash:'',key:'initial'};
 export const Link = 'a'; export const useParams = () => ({id: f.routeBookId}); export const useNavigate = () => path => f.navCalls.push(path);
 export const useAuth = () => f.authState;
 export const useData = () => ({books:f.books, getActiveBooks:()=>f.books.filter(book=>!book.deletedAt), getTrashBooks:()=>f.books.filter(book=>!!book.deletedAt), restoreBook:async()=>{}, permanentlyDeleteBook:async()=>{}, addBook:async data => {f.writes.push(data); if(f.failWrite) throw Error('mock failure');}, updateBook:async()=>{}, deleteBook:async()=>{}, setCurrentBook:async()=>{}, ...f.dataOverrides});

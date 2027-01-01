@@ -17,9 +17,10 @@ test('wishlist reasons are independent per reader and keep the reading status in
   const h = await fixture(t);
   const save = (base: object, value: object) => h.Component('space','novel','mina',base,value);
   await save(empty,mine);
-  const { threadId } = h.f.docReads.get(path).wishlistNotes.mina;
+  const { threadId, recommendedAt } = h.f.docReads.get(path).wishlistNotes.mina;
   assert.ok(threadId);
-  assert.deepEqual(h.f.docReads.get(path), {status:'planned', wishlistNotes:{mina:{...mine,threadId},sungmo:other}});
+  assert.ok(Number.isFinite(Date.parse(recommendedAt)));
+  assert.deepEqual(h.f.docReads.get(path), {status:'planned', wishlistNotes:{mina:{...mine,threadId,recommendedAt},sungmo:other}});
   await assert.rejects(save(empty,other), /다른 창/);
   await save(mine, { ...mine, motivation: '' });
   await save({ ...mine, motivation: '' }, empty);

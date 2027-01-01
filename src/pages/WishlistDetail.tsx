@@ -1,3 +1,4 @@
+import { alertAnchor } from '@/lib/alertAnchor';
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { Link, useLocation, useNavigate, useNavigationType, useParams } from 'react-router-dom';
 import { ArrowLeft, BookOpen, PenLine, Trash2 } from 'lucide-react';
@@ -153,8 +154,10 @@ function Reasons({book, uid}: {book: Book; uid: string}) {
         <p className="mt-1.5 text-sm text-slate-500">{[book.author, book.publisher].filter(Boolean).join(' · ')}</p>
       </div>
       {theirs?.recommendation && <section className="mt-8" key={theirs.threadId ?? partner.uid}>
-        <p className="text-center text-sm font-medium text-slate-500">{partner.nickname || partner.displayName}님의 추천</p>
-        <p className="mt-2 whitespace-pre-wrap text-center text-base leading-7">{theirs.recommendation}</p>
+        <div id={alertAnchor('recommendation', theirs.threadId ?? partner.uid)}>
+          <p className="text-center text-sm font-medium text-slate-500">{partner.nickname || partner.displayName}님의 추천</p>
+          <p className="mt-2 whitespace-pre-wrap text-center text-base leading-7">{theirs.recommendation}</p>
+        </div>
         <RecommendationComments book={book} ownerId={partner.uid} threadId={theirs.threadId ?? partner.uid} disabled={!!busy}/>
       </section>}
       <section className="mt-8">

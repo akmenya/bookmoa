@@ -1,4 +1,6 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { alertAnchor } from '@/lib/alertAnchor';
+import { useLocation } from 'react-router-dom';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ChevronDown, PenLine, Plus, Sparkles } from 'lucide-react';
 import { createBookDraft } from '@/hooks/useBookDraft';
 import { useAuth } from '@/contexts/AuthContext';
@@ -35,6 +37,11 @@ export function BookReviews({ book, reviews = [], previous = null, persist }: Pr
   const today = koreaDay(new Date().toISOString());
   const rounds = orderedRounds(reviews);
   const final = reviews.find(review => review.id === 'final');
+  const {key, hash} = useLocation();
+  const target = rounds.find(round => hash === '#' + alertAnchor('review', round.id))?.id;
+  useEffect(() => {
+    if (target) setExpanded(target);
+  }, [key, target]);
   const active = expanded === undefined ? rounds.at(-1)?.id : expanded;
   if (!user) return null;
 
@@ -159,13 +166,14 @@ export function BookReviews({ book, reviews = [], previous = null, persist }: Pr
         {[user, partner].map((member, i) => {
           const note = member && review?.notes[member.uid];
           const prior = member && isOverall && priorText(member.uid);
-          return <div key={member?.uid ?? 'partner'} className="min-w-0 rounded-xl bg-gray-50 p-4 sm:p-5">
+          return <div key={member?.uid ?? 'partner'} id={i === 1 && note ? alertAnchor('review', review.id) : undefined}
+            className="min-w-0 rounded-xl bg-gray-50 p-4 sm:p-5">
             <h4 className="mb-2 text-sm font-bold text-gray-900">{member?.nickname || member?.displayName || (i ? '파트너' : '나')}</h4>
-            {note || prior ? <p className="journal-text">{note?.content || prior}</p>
+            {note || prior ? <p id={prior && !note ? alertAnchor('thought', member.uid) : undefined} className="journal-text">{note?.content || prior}</p>
               : <p className="journal-text text-gray-500">{i ? '아직 남긴 글이 없어요.' : isOverall ? '책을 읽고 남은 생각을 적어 보세요.' : '내 생각도 남겨 보세요.'}</p>}
             {prior && (note ? <details className="mt-3 border-t border-gray-200 pt-3">
               <summary className="journal-meta cursor-pointer">이전 감상 보기</summary>
-              <p className="journal-text mt-2">{prior}</p>
+              <p id={alertAnchor('thought', member.uid)} className="journal-text mt-2">{prior}</p>
             </details> : <p className="journal-meta mt-2">이전 감상</p>)}
           </div>;
         })}

@@ -37,6 +37,28 @@ export default function AppLayout() {
   }, [location.pathname]);
 
   useEffect(() => {
+    const main = mainRef.current;
+    if (!main || !location.hash.startsWith('#alert-')) return;
+    const id = location.hash.slice(1);
+    // Snapshot listeners and folded reviews may render the target after routing.
+    const observer = new MutationObserver(findTarget);
+    function findTarget() {
+      const target = document.getElementById(id);
+      if (!target || !main.contains(target)) return;
+      observer.disconnect();
+      const details = target.closest('details');
+      if (details) details.open = true;
+      target.tabIndex = -1;
+      target.focus({preventScroll: true});
+      target.scrollIntoView({block: target.offsetHeight > main.clientHeight ? 'start' : 'center'});
+      target.animate?.([{backgroundColor: '#fef3c7'}, {backgroundColor: 'transparent'}], {duration: 2000});
+    }
+    observer.observe(main, {childList: true, subtree: true, attributes: true, attributeFilter: ['id']});
+    findTarget();
+    return () => observer.disconnect();
+  }, [location.key, location.hash]);
+
+  useEffect(() => {
     const media = window.matchMedia('(width < 48rem)');
     const resize = () => {
       setIsMobile(media.matches);
@@ -146,6 +168,7 @@ export default function AppLayout() {
         </div>
         <div className="relative flex items-center gap-1 md:gap-3" ref={dropdownRef}>
           <LibraryAlerts
+            key={JSON.stringify([user?.uid, user?.spaceId, partner?.uid])}
             keyId={JSON.stringify([user?.uid, user?.spaceId])}
             open={alertsOpen}
             buttonRef={alertsButtonRef}
