@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties, type PointerEvent } from 'react';
 import { animate, useReducedMotion } from 'motion/react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { bindingFor, nextQuote, snapBook, wrap, type Volume } from '@/lib/readingShelf';
@@ -47,9 +47,48 @@ function Jacket({ book, binding }: {book: Volume['book']; binding: ReturnType<ty
     isbn={book.isbn} showShadow={false} className="size-full rounded-none border-0" />;
 }
 
-export function ReadingShelf({ volumes }: { volumes: Volume[] }) {
+function Spine({ book: b }: { book: Volume['book'] }) {
+  const binding = bindingFor(b);
+  return (
+    <span className="shelf-spine" data-isbn={b.isbn}>
+      <strong className={b.title.length > 10 ? 'long-title' : ''}>{b.title}</strong>
+      <small>{b.publisher || b.author}</small>
+      {binding.spine && <img src={binding.spine} alt="" draggable={false}
+        referrerPolicy="no-referrer" onError={e => { e.currentTarget.hidden = true; }}
+        onLoad={e => {
+          const img = e.currentTarget;
+          img.hidden = img.naturalWidth / img.naturalHeight > 0.35;
+        }} />}
+    </span>
+  );
+}
+
+export function SpineRow({volumes, select}: {volumes: Volume[]; select: (index: number) => void}) {
+  return <div className="spine-row">
+    {volumes.map(({book}, index) => {
+      const b = bindingFor(book);
+      const style = {
+        '--paper': b.paper, '--ink': b.ink, '--accent': b.accent, '--thickness': b.thickness + 'em',
+        height: b.height + 'em',
+      } as CSSProperties;
+      return <button key={book.id} type="button" style={style} className="shelf-book"
+        aria-label={book.title + ' 꺼내기'} data-edition={index % 3} onClick={() => select(index)}>
+        <Spine book={book} />
+      </button>;
+    })}
+  </div>;
+}
+
+type ShelfProps = {
+  volumes: Volume[];
+  initialIndex?: number;
+  actions?: (book: Volume['book'], moving: boolean) => ReactNode;
+  onCover?: (book: Volume['book']) => void;
+};
+
+export function ReadingShelf({ volumes, initialIndex, actions, onCover }: ShelfProps) {
   const count = volumes.length;
-  const initial = Math.max(0, volumes.findIndex(v => v.quotes.length));
+  const initial = initialIndex ?? Math.max(0, volumes.findIndex(v => v.quotes.length));
   const [position, setPosition] = useState(initial);
   const current = useRef(initial);
   const goal = useRef(initial);
@@ -94,7 +133,7 @@ export function ReadingShelf({ volumes }: { volumes: Volume[] }) {
 
   useEffect(() => () => tween.current?.stop(), []);
   useEffect(() => {
-    if (moving) return;
+    if (moving || actions) return;
     setQuote(undefined);
     quoteTimer.current = window.setTimeout(() => {
       const text = nextQuote(quotes, last.current.get(book.id));
@@ -102,7 +141,7 @@ export function ReadingShelf({ volumes }: { volumes: Volume[] }) {
       setQuote(text);
     }, reduced ? 0 : 400);
     return () => window.clearTimeout(quoteTimer.current);
-  }, [moving, book.id, quotes, reduced]);
+  }, [moving, book.id, quotes, reduced, actions]);
 
   function shuffle() {
     if (moving || quotes.length < 2) return;
@@ -203,21 +242,12 @@ export function ReadingShelf({ volumes }: { volumes: Volume[] }) {
           } as CSSProperties;
           return (
             <button type="button" className="shelf-book" data-edition={wrap(index, count) % 3} key={b.id} style={style}
-              aria-label={b.title + (active && quotes.length > 1 ? ' 다른 명문장 보기' : '')}
+              aria-label={b.title + (active && onCover ? ' 상세 보기' : active && quotes.length > 1 ? ' 다른 명문장 보기' : '')}
               aria-current={active ? 'true' : undefined} tabIndex={active ? 0 : -1}
-              aria-disabled={active && quotes.length < 2}
-              onClick={() => active ? shuffle() : moveTo(index)}>
+              aria-disabled={active && !onCover && quotes.length < 2}
+              onClick={() => { if (!active) moveTo(index); else if (onCover && !moving) onCover(book); else shuffle(); }}>
               <span className="shelf-object" aria-hidden="true">
-                <span className="shelf-spine" data-isbn={b.isbn}>
-                  <strong className={b.title.length > 10 ? 'long-title' : ''}>{b.title}</strong>
-                  <small>{b.publisher || b.author}</small>
-                  {binding.spine && <img src={binding.spine} alt="" draggable={false}
-                    referrerPolicy="no-referrer" onError={e => { e.currentTarget.hidden = true; }}
-                    onLoad={e => {
-                      const img = e.currentTarget;
-                      img.hidden = img.naturalWidth / img.naturalHeight > 0.35;
-                    }} />}
-                </span>
+                <Spine book={b} />
                 <span className="shelf-face" key={b.coverImage || b.isbn} style={{visibility: openness ? 'visible' : 'hidden'}}>
                   <Jacket book={b} binding={binding} />
                 </span>
@@ -232,9 +262,9 @@ export function ReadingShelf({ volumes }: { volumes: Volume[] }) {
           <div aria-live="polite"><b>{book.title}</b><span>{book.author}</span></div>
           {count > 1 && <button type="button" aria-label="다음 책" onClick={() => moveTo(goal.current + 1)}><ChevronRight /></button>}
         </div>
-        <div className="shelf-quote" aria-live="polite" aria-atomic="true">
+        {actions ? actions(book, moving) : <div className="shelf-quote" aria-live="polite" aria-atomic="true">
           {!moving && quote && <p key={quote}><span>“</span>&#8288;{quote}&#8288;<span>”</span></p>}
-        </div>
+        </div>}
       </div>
     </section>
   );

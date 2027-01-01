@@ -33,14 +33,15 @@ test('same-day and missing historical dates work, reversed and future actual dat
   assert.equal(check({status:'reading',target:'2026-05-01'}),'');
 });
 
-test('current book allows editing start and target while preserving the unsaved discussion', async t => {
+test('current book allows editing start and target while preserving saved reviews', async t => {
   const h = await uiHarness('src/pages/CurrentBook.tsx'); t.after(h.cleanup);
   h.f.books = [{...book,status:'reading',completedAt:undefined}];
   h.f.dataOverrides.updateBook = async (id: string, updates: Partial<Book>) => h.f.writes.push({id,updates});
   const render = () => h.render(h.Component);
   render(); h.flushEffects();
+  const saved = {reviews:[{id:'one',day:'2026-01-01',range:'1장',notes:{mina:{content:'토론 기록',updatedAt:'2026-01-01'}}}]};
+  h.emit('spaces/space/discussions/'+book.id,saved);
   const tree = render();
-  nodes(tree).find(item=>item.type==='textarea').props.onChange(change('아직 쓰는 중'));
   control(tree,'button','기간 편집').props.onClick();
   field(render(),'시작일').props.onChange(change('2026-02-01'));
   field(render(),'완독 목표일').props.onChange(change('2026-01-01'));
@@ -51,7 +52,7 @@ test('current book allows editing start and target while preserving the unsaved 
   assert.equal(h.f.writes.length,1);
   assert.equal(koreaDay(h.f.writes[0].updates.startedAt),'2026-02-01');
   assert.equal(koreaDay(h.f.writes[0].updates.targetAt),'2026-02-04');
-  assert.equal(nodes(render()).find(item=>item.type==='textarea').props.value,'아직 쓰는 중');
+  assert.deepEqual(nodes(render()).find(item=>item.props?.reviews).props.reviews,saved.reviews);
 });
 
 test('detail editor changes both dates and blocks an invalid range before writing', async t => {

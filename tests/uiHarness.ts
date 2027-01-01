@@ -56,6 +56,7 @@ export const useContext = () => f.authState;
 export function useState(initial) { const index = cursor++; if (!(index in f.state)) f.state[index] = typeof initial === 'function' ? initial() : initial; return [f.state[index], value => {f.state[index] = typeof value === 'function' ? value(f.state[index]) : value;}]; }
 export function useRef(initial) { const index = cursor++; if (!(index in f.state)) f.state[index] = {current:initial}; return f.state[index]; }
 export function useEffect(callback, deps) { const index = cursor++; const old = f.effects[index]; if (!old || !deps || deps.some((value,i) => value !== old.deps[i])) { f.pending.push(() => { old?.cleanup?.(); const effect = {deps,cleanup:callback()}; f.effects[index] = effect; }); } }
+export const useSyncExternalStore = (_, getSnapshot) => getSnapshot();
 export const useCallback = callback => callback;
 export const jsx = (type, props) => ({type,props}); export const jsxs = jsx; export const Fragment = 'Fragment';
 export function render(Component, props={children:null}) { cursor = 0; return Component(props); }

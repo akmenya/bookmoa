@@ -8,9 +8,12 @@ function deferred() { let resolve!:()=>void;let reject!:(error:Error)=>void;cons
 test('typing during a reflection save preserves the new draft while saving only the submitted text', {timeout:10000}, async t => {
   const h=await uiHarness('src/pages/BookDetail.tsx');t.after(h.cleanup);h.f.books=[book];
   h.render(h.Component);h.flushEffects();let tree=h.render(h.Component);
+  assert.doesNotMatch(textOf(tree),/이 책에 대한 생각/);
+  assert.ok(!nodes(tree).some(item=>item.type==='textarea'));
+  control(tree,'button','메모 추가').props.onClick();tree=h.render(h.Component);
   const pending=deferred();h.f.transactionGate=pending.promise;
   nodes(tree).find(item=>item.type==='textarea').props.onChange(change('첫 번째 글'));
-  tree=h.render(h.Component);const saving=control(tree,'button','사유 기록 추가').props.onClick();
+  tree=h.render(h.Component);const saving=control(tree,'button','메모 저장').props.onClick();
   tree=h.render(h.Component);nodes(tree).find(item=>item.type==='textarea').props.onChange(change('저장 중 새로 쓴 글'));
   pending.resolve();await saving;tree=h.render(h.Component);
   assert.equal(nodes(tree).find(item=>item.type==='textarea').props.value,'저장 중 새로 쓴 글');
@@ -21,8 +24,11 @@ test('typing during a reflection save preserves the new draft while saving only 
 test('failed reflection save keeps the submitted text retryable', {timeout:10000}, async t => {
   const h=await uiHarness('src/pages/BookDetail.tsx');t.after(h.cleanup);h.f.books=[book];
   h.render(h.Component);h.flushEffects();let tree=h.render(h.Component);
+  assert.doesNotMatch(textOf(tree),/이 책에 대한 생각/);
+  assert.ok(!nodes(tree).some(item=>item.type==='textarea'));
+  control(tree,'button','메모 추가').props.onClick();tree=h.render(h.Component);
   nodes(tree).find(item=>item.type==='textarea').props.onChange(change('실패해도 남을 글'));tree=h.render(h.Component);
-  h.f.failTransactions=true;await control(tree,'button','사유 기록 추가').props.onClick();tree=h.render(h.Component);
+  h.f.failTransactions=true;await control(tree,'button','메모 저장').props.onClick();tree=h.render(h.Component);
   assert.equal(nodes(tree).find(item=>item.type==='textarea').props.value,'실패해도 남을 글');
   assert.match(textOf(tree),/저장하지 못했습니다/);
 });
@@ -30,10 +36,14 @@ test('failed reflection save keeps the submitted text retryable', {timeout:10000
 test('a late reflection save cannot clear a draft on another book', {timeout:10000}, async t => {
   const h=await uiHarness('src/pages/BookDetail.tsx');t.after(h.cleanup);h.f.books=[book,{...book,id:'second'}];
   h.render(h.Component);h.flushEffects();let tree=h.render(h.Component);
+  assert.doesNotMatch(textOf(tree),/이 책에 대한 생각/);
+  assert.ok(!nodes(tree).some(item=>item.type==='textarea'));
+  control(tree,'button','메모 추가').props.onClick();tree=h.render(h.Component);
   const pending=deferred();h.f.transactionGate=pending.promise;
   nodes(tree).find(item=>item.type==='textarea').props.onChange(change('첫 책 글'));tree=h.render(h.Component);
-  const saving=control(tree,'button','사유 기록 추가').props.onClick();
+  const saving=control(tree,'button','메모 저장').props.onClick();
   h.f.routeBookId='second';h.render(h.Component);h.flushEffects();tree=h.render(h.Component);
+  control(tree,'button','메모 추가').props.onClick();tree=h.render(h.Component);
   nodes(tree).find(item=>item.type==='textarea').props.onChange(change('두 번째 책 글'));
   pending.resolve();await saving;tree=h.render(h.Component);
   assert.equal(nodes(tree).find(item=>item.type==='textarea').props.value,'두 번째 책 글');

@@ -140,42 +140,12 @@ test('status editor loads the latest book status after async loading and every r
   assert.equal(nodes(tree).find(item=>item.type==='input' && item.props['aria-label']==='완독일').props.value,'2026-12-08');
 });
 
-test('unsaved edits retain their text and status when partner snapshots arrive; success marks only the saved draft', {timeout:10000}, async t => {
-  const h = await uiHarness('src/pages/CurrentBook.tsx'); t.after(h.cleanup);
-  const originalFetch=globalThis.fetch; globalThis.fetch=async()=>({ok:true,json:async()=>({summary:'요약'})} as Response); t.after(()=>globalThis.fetch=originalFetch);
+test('current book uses review summaries without the obsolete transcript editor',async t=>{
+  const h=await uiHarness('src/pages/CurrentBook.tsx'); t.after(h.cleanup);
   h.f.books=[book]; h.render(h.Component); h.flushEffects();
-  const saved={thoughtsByUid:{mina:{content:'이전 내 글',updatedAt:'2026-12-09T01:00:00Z'}}};
-  h.f.discussion=saved; h.emit('spaces/space/discussions/book',saved);
-  let tree=h.render(h.Component); assert.match(textOf(tree),/저장 완료/);
-  nodes(tree).find(item=>item.type==='textarea').props.onChange(change('새로 쓴 글'));
-  h.emit('spaces/space/discussions/book',{...saved,updatedAt:'2026-12-09T03:00:00Z'});
-  tree=h.render(h.Component);
-  assert.match(textOf(tree),/저장하지 않은 변경 사항/); assert.doesNotMatch(textOf(tree),/저장 완료/);
-  assert.equal(nodes(tree).find(item=>item.type==='textarea').props.value,'새로 쓴 글');
-  await control(tree,'button','기록 완료').props.onClick(); tree=h.render(h.Component);
-  assert.match(textOf(tree),/저장 완료/); assert.doesNotMatch(textOf(tree),/저장하지 않은 변경 사항/);
-  assert.equal(h.f.discussion.thoughtsByUid.mina.content,'새로 쓴 글');
-});
-
-test('failed discussion save leaves the draft visibly unsaved and retryable', {timeout:10000}, async t => {
-  const h = await uiHarness('src/pages/CurrentBook.tsx'); t.after(h.cleanup);
-  const originalFetch=globalThis.fetch; globalThis.fetch=async()=>({ok:true,json:async()=>({summary:'요약'})} as Response); t.after(()=>globalThis.fetch=originalFetch);
-  h.f.books=[book]; h.render(h.Component); h.flushEffects();
-  let tree=h.render(h.Component); nodes(tree).find(item=>item.type==='textarea').props.onChange(change('아직 저장 안 된 글'));
-  tree=h.render(h.Component); h.f.failTransactions=true;
-  await silent(()=>control(tree,'button','기록 완료').props.onClick()); tree=h.render(h.Component);
-  assert.equal(nodes(tree).find(item=>item.type==='textarea').props.value,'아직 저장 안 된 글');
-  assert.match(textOf(tree),/저장하지 않은 변경 사항/); assert.match(textOf(tree),/저장하지 못했습니다/);
-  assert.doesNotMatch(textOf(tree),/저장 완료/);
-});
-
-test('an in-flight discussion cannot save under a different authenticated account', {timeout:10000}, async t => {
-  const h = await uiHarness('src/pages/CurrentBook.tsx'); t.after(h.cleanup);
-  const originalFetch=globalThis.fetch; globalThis.fetch=async()=>({ok:true,json:async()=>({summary:'요약'})} as Response); t.after(()=>globalThis.fetch=originalFetch);
-  h.f.books=[book]; h.render(h.Component); h.flushEffects();
-  let tree=h.render(h.Component); nodes(tree).find(item=>item.type==='textarea').props.onChange(change('민아의 글'));
-  tree=h.render(h.Component); h.auth.currentUser={uid:'other',getIdToken:async()=>'other-token'};
-  await silent(()=>control(tree,'button','기록 완료').props.onClick());
-  assert.equal(h.f.discussion,null);
-  assert.match(textOf(h.render(h.Component)),/저장하지 못했습니다/);
+  const saved={summarySourcesByUid:{mina:{content:'예전 내 원문',updatedAt:'2026-12-09'}},sharedSummary:'예전 요약'};
+  h.emit('spaces/space/discussions/book',saved);
+  const tree=h.render(h.Component);
+  assert.doesNotMatch(textOf(tree),/대화 원문으로 요약 만들기/);
+  assert.deepEqual(nodes(tree).find(n=>n.props?.previous).props.previous,saved);
 });

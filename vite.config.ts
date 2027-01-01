@@ -4,6 +4,7 @@ import path from 'path';
 import {defineConfig, loadEnv, type Plugin} from 'vite';
 import { createDiscussionSummary, toPublicOpenAIError } from './server/openai';
 import { verifyFirebaseToken } from './server/auth';
+import { questionResponse } from './server/bookQuestion';
 import { quoteError } from './server/bookQuotes';
 import { analyzeFlowImport, flowImportError, MAX_IMPORT_BYTES } from './server/flowImport';
 
@@ -62,6 +63,30 @@ function localApiPlugin(apiKey: string | undefined, model: string | undefined, p
           }
         });
       });
+      server.middlewares.use('/api/question', async (req, res) => {
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store');
+        if (req.method !== 'POST') {
+          res.setHeader('Allow', 'POST');
+          res.statusCode = 405;
+          res.end(JSON.stringify({error: 'Method not allowed'}));
+          return;
+        }
+        try {
+          let body = '';
+          req.setEncoding('utf8');
+          for await (const chunk of req) {
+            body += chunk;
+            if (body.length > 12000) throw new Error('Invalid input');
+          }
+          const result = await questionResponse(req.headers.authorization, JSON.parse(body), {projectId, apiKey, model});
+          res.statusCode = result.status;
+          res.end(JSON.stringify(result.body));
+        } catch {
+          res.statusCode = 400;
+          res.end(JSON.stringify({error: '도서 정보를 확인해 주세요.'}));
+        }
+      });
       server.middlewares.use('/api/summarize', (req, res) => {
         if (req.method !== 'POST') {
           res.statusCode = 405;
@@ -70,10 +95,11 @@ function localApiPlugin(apiKey: string | undefined, model: string | undefined, p
           return;
         }
 
+        req.setEncoding('utf8');
         let body = '';
         req.on('data', (chunk) => {
           body += chunk;
-          if (body.length > 20_000) req.destroy();
+          if (body.length > 80000) { res.statusCode = 413; res.end(JSON.stringify({error:'요약할 책평이 너무 길어요.'})); req.destroy(); }
         });
         req.on('end', async () => {
           res.setHeader('Content-Type', 'application/json; charset=utf-8');

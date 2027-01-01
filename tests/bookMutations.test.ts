@@ -93,3 +93,45 @@ test('manual reading dates survive selection, allow clearing and reject stale pe
   assert.equal(Object.hasOwn(h.f.docReads.get(path('B')), 'startedAt'), false);
   assert.equal(h.f.docReads.get(path('B')).completedAt, '2026-03-12');
 });
+
+test('a stale start cannot displace a different book or clear a changed goal', async t => {
+  const h = await uiHarness('src/contexts/DataContext.tsx', 'DataProvider');
+  t.after(h.cleanup);
+  const data = () => h.render(h.Component).props.value;
+  data();
+  h.flushEffects();
+  const a = {...base, id:'A', status:'reading', targetAt:'2027-02-01'};
+  const b = {...base, id:'B'};
+  h.emit('spaces/space/books', [a,b]);
+  const confirmed = data();
+  h.f.docReads.set(statePath, {currentBookId:'A'});
+  h.emit('spaces/space/books', [{...a, targetAt:'2027-02-15'}, b]);
+  await assert.rejects(confirmed.updateBook('B', {status:'reading'}, b), /현재 책이나 목표일/);
+  assert.equal(h.f.docReads.get(path('A')).targetAt, '2027-02-15');
+
+  h.emit('spaces/space/books', [{...base,id:'A'}, b]);
+  const noCurrentBook = data();
+  const c = {...a, id:'C'};
+  h.f.docReads.set(statePath, {currentBookId:'C'});
+  h.emit('spaces/space/books', [c,b]);
+  await assert.rejects(confirmed.updateBook('B', {status:'reading'}, b), /현재 책이나 목표일/);
+  await assert.rejects(noCurrentBook.setCurrentBook('B'), /현재 책이나 목표일/);
+  assert.equal(h.f.writes.length, 0);
+  assert.deepEqual(h.f.docReads.get(path('C')), c);
+  await data().setCurrentBook('B');
+  assert.deepEqual(active(h), [path('B')]);
+});
+
+test('a transaction retry checks the original confirmation against the winning selection', async t => {
+  const h = await fixture(t);
+  const start = (id:string) => h.Component('space', id, {
+    kind:'update', expectedCurrent:{id:'A'}, updates:{status:'reading', targetAt:'2027-02-01'},
+  });
+  const results = await Promise.allSettled([start('B'), start('C')]);
+  assert.ok(h.f.transactionAttempts > 2);
+  assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
+  const failure = results.find(result => result.status === 'rejected');
+  assert.match(failure!.reason.message, /현재 책이나 목표일/);
+  assert.equal(active(h).length, 1);
+  assert.equal(h.f.docReads.get(active(h)[0]).targetAt,'2027-02-01');
+});

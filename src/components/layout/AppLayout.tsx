@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { cn } from '@/lib/utils';
-import { Home, BookOpen, Library, CalendarDays, MessageCircle, Route, Menu, Quote, Trash2, LogOut, UserPlus, Copy, Check, X } from 'lucide-react';
+import { Home, BookOpen, BookHeart, Library, CalendarDays, MessageCircle, Route, Menu, Quote, Trash2, LogOut, UserPlus, Copy, Check, X } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { LibraryAlerts } from './LibraryAlerts';
 import { BrandLogo } from '@/components/common/BrandLogo';
@@ -111,6 +111,7 @@ export default function AppLayout() {
   const navItems = [
     { name: '홈', path: '/', icon: Home },
     { name: '현재 책', path: '/current', icon: BookOpen },
+    { name: '읽고 싶은 책', path: '/wishlist', icon: BookHeart },
     { name: '라이브러리', path: '/library', icon: Library },
     { name: '달력', path: '/calendar', icon: CalendarDays },
     { name: '방명록', path: '/guestbook', icon: MessageCircle },

@@ -71,6 +71,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
     return () => unsubscribe();
   }, [spaceId, isAuthenticated]);
 
+  // Keep the snapshot from the render that initiated the change, even if the listener updates.
+  const expectedCurrent = books.find(book => !book.deletedAt && book.status === 'reading') ?? null;
+
   const addBook = async (bookData: Partial<Book>) => {
     const bookId = 'book_' + crypto.randomUUID();
     const newBook: Book = {
@@ -84,14 +87,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
     };
 
     if (spaceId) {
-      await saveBookChange(spaceId, bookId, { kind: 'create', book: newBook });
+      await saveBookChange(spaceId, bookId, { kind: 'create', book: newBook, expectedCurrent });
     } else {
       setBooks(prev => [newBook, ...prev.map(book => newBook.status === 'reading' && book.status === 'reading' ? { ...book, status: 'planned' as const } : book)]);
     }
   };
 
   const updateBook = async (id: string, updates: Partial<Book>, expectedPeriod?: ReadingDates) => {
-    if (spaceId) await saveBookChange(spaceId, id, { kind: 'update', updates, expectedPeriod });
+    if (spaceId) await saveBookChange(spaceId, id, { kind: 'update', updates, expectedPeriod, expectedCurrent });
     else setBooks(prev => prev.map(book => {
       if (book.id === id) return { ...book, ...updates, ...(updates.status && updates.status !== 'completed' ? { completedAt: undefined } : {}),
         ...(updates.status && updates.status !== 'reading' ? { targetAt: undefined } : {}) };
@@ -111,7 +114,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     else setBooks(prev => prev.filter(book => book.id !== id));
   };
 
-  const setCurrentBook = async (id: string) => updateBook(id, { status: 'reading' });
+  const setCurrentBook = async (id: string) => updateBook(id, { status: 'reading' }, books.find(book => book.id === id));
 
   const resetToDefaultBooks = async () => {
     if (spaceId) {
